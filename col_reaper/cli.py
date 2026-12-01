@@ -11,12 +11,10 @@ from __future__ import annotations
 
 import sys
 import time
-from typing import Optional
 
 import click
 
 from col_reaper import __version__
-
 
 WAREHOUSES = ["snowflake", "bigquery"]
 FORMATS = ["terminal", "json", "markdown", "sql", "html"]
@@ -24,13 +22,13 @@ CONFIDENCE_LEVELS = ["low", "medium", "high"]
 
 
 def _build_snowflake_connector(
-    account: Optional[str],
-    user: Optional[str],
-    password: Optional[str],
-    database: Optional[str],
-    warehouse: Optional[str],
-    role: Optional[str],
-    schema: Optional[str],
+    account: str | None,
+    user: str | None,
+    password: str | None,
+    database: str | None,
+    warehouse: str | None,
+    role: str | None,
+    schema: str | None,
 ):
     """Instantiate a SnowflakeConnector from CLI args / env vars."""
     from col_reaper.connectors.snowflake import SnowflakeConnector
@@ -47,10 +45,10 @@ def _build_snowflake_connector(
 
 
 def _build_bigquery_connector(
-    project: Optional[str],
-    dataset: Optional[str],
-    credentials: Optional[str],
-    region: Optional[str],
+    project: str | None,
+    dataset: str | None,
+    credentials: str | None,
+    region: str | None,
 ):
     """Instantiate a BigQueryConnector from CLI args / env vars."""
     from col_reaper.connectors.bigquery import BigQueryConnector
@@ -94,26 +92,31 @@ def main():
 
 @main.command()
 @click.option(
-    "--warehouse", "-w",
+    "--warehouse",
+    "-w",
     type=click.Choice(WAREHOUSES, case_sensitive=False),
     required=True,
     help="Warehouse to scan.",
 )
 @click.option(
-    "--days", "-d",
+    "--days",
+    "-d",
     default=90,
     show_default=True,
     help="Look back this many days in query history.",
 )
 @click.option(
-    "--format", "-f", "fmt",
+    "--format",
+    "-f",
+    "fmt",
     type=click.Choice(FORMATS, case_sensitive=False),
     default="terminal",
     show_default=True,
     help="Output format.",
 )
 @click.option(
-    "--output", "-o",
+    "--output",
+    "-o",
     default=None,
     help="Write output to this file instead of stdout.",
 )
@@ -188,9 +191,16 @@ def main():
 # BigQuery-specific options
 @click.option("--bq-project", default=None, envvar="GOOGLE_CLOUD_PROJECT", hidden=True)
 @click.option("--bq-dataset", default=None, envvar="BIGQUERY_DATASET", hidden=True)
-@click.option("--bq-credentials", default=None, envvar="GOOGLE_APPLICATION_CREDENTIALS", hidden=True)
-@click.option("--bq-region", default=None, envvar="BIGQUERY_REGION", hidden=True,
-              help="BigQuery region for JOBS_BY_PROJECT (default: us). Set to 'eu' for EU projects.")
+@click.option(
+    "--bq-credentials", default=None, envvar="GOOGLE_APPLICATION_CREDENTIALS", hidden=True
+)
+@click.option(
+    "--bq-region",
+    default=None,
+    envvar="BIGQUERY_REGION",
+    hidden=True,
+    help="BigQuery region for JOBS_BY_PROJECT (default: us). Set to 'eu' for EU projects.",
+)
 def scan(
     warehouse,
     days,
@@ -306,9 +316,9 @@ def scan(
     )
 
     # Surface deduplication stats from analyzer
-    unique_parsed = getattr(dead, 'unique_queries_parsed', len(queries))
-    total_queries = getattr(dead, 'total_queries', len(queries))
-    star_count = getattr(dead, 'star_select_count', 0)
+    unique_parsed = getattr(dead, "unique_queries_parsed", len(queries))
+    total_queries = getattr(dead, "total_queries", len(queries))
+    star_count = getattr(dead, "star_select_count", 0)
     dedup_savings = total_queries - unique_parsed
 
     t_elapsed = time.monotonic() - t_start
@@ -322,7 +332,7 @@ def scan(
         click.echo(
             f"    (Parsed {unique_parsed:,} unique queries; "
             f"skipped {dedup_savings:,} duplicates — "
-            f"{100*dedup_savings//total_queries}% dedup savings)",
+            f"{100 * dedup_savings // total_queries}% dedup savings)",
             err=True,
         )
     if star_count > 0:
@@ -342,7 +352,6 @@ def scan(
         )
         dead = dead[:limit]
         # Preserve attributes on the sliced list
-        dead_obj = dead  # list slice loses attributes — that's fine, we already echoed them
 
     # ── render output ─────────────────────────────────────────────────────────
     if output:
@@ -359,14 +368,17 @@ def scan(
 
 @main.command()
 @click.option(
-    "--format", "-f", "fmt",
+    "--format",
+    "-f",
+    "fmt",
     type=click.Choice(FORMATS, case_sensitive=False),
     default="terminal",
     show_default=True,
     help="Output format.",
 )
 @click.option(
-    "--output", "-o",
+    "--output",
+    "-o",
     default=None,
     help="Write output to this file instead of stdout.",
 )

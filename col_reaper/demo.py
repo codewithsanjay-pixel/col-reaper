@@ -16,11 +16,9 @@ No warehouse connection required. Run with:
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Tuple
 
-from col_reaper.connectors.base import ColumnInfo, DeadColumn, QueryRecord
 from col_reaper.analyzer import find_dead_columns
-
+from col_reaper.connectors.base import ColumnInfo, DeadColumn, QueryRecord
 
 # ── Synthetic schema ──────────────────────────────────────────────────────────
 
@@ -30,11 +28,10 @@ DEMO_COLUMNS = [
     ColumnInfo("DEMO_DB", "PUBLIC", "USERS", "email", "VARCHAR"),
     ColumnInfo("DEMO_DB", "PUBLIC", "USERS", "created_at", "TIMESTAMP_NTZ"),
     ColumnInfo("DEMO_DB", "PUBLIC", "USERS", "country_code", "VARCHAR"),
-    ColumnInfo("DEMO_DB", "PUBLIC", "USERS", "referral_source", "VARCHAR"),       # DEAD
-    ColumnInfo("DEMO_DB", "PUBLIC", "USERS", "legacy_user_flag", "BOOLEAN"),      # DEAD
+    ColumnInfo("DEMO_DB", "PUBLIC", "USERS", "referral_source", "VARCHAR"),  # DEAD
+    ColumnInfo("DEMO_DB", "PUBLIC", "USERS", "legacy_user_flag", "BOOLEAN"),  # DEAD
     ColumnInfo("DEMO_DB", "PUBLIC", "USERS", "subscription_tier", "VARCHAR"),
     ColumnInfo("DEMO_DB", "PUBLIC", "USERS", "last_login_at", "TIMESTAMP_NTZ"),
-
     # PUBLIC.ORDERS  (10 columns)
     ColumnInfo("DEMO_DB", "PUBLIC", "ORDERS", "order_id", "NUMBER"),
     ColumnInfo("DEMO_DB", "PUBLIC", "ORDERS", "user_id", "NUMBER"),
@@ -45,17 +42,15 @@ DEMO_COLUMNS = [
     ColumnInfo("DEMO_DB", "PUBLIC", "ORDERS", "promo_code_internal", "VARCHAR"),  # DEAD
     ColumnInfo("DEMO_DB", "PUBLIC", "ORDERS", "created_at", "TIMESTAMP_NTZ"),
     ColumnInfo("DEMO_DB", "PUBLIC", "ORDERS", "updated_at", "TIMESTAMP_NTZ"),
-    ColumnInfo("DEMO_DB", "PUBLIC", "ORDERS", "fulfillment_partner_id", "NUMBER"), # DEAD
-
+    ColumnInfo("DEMO_DB", "PUBLIC", "ORDERS", "fulfillment_partner_id", "NUMBER"),  # DEAD
     # PUBLIC.PRODUCTS  (7 columns)
     ColumnInfo("DEMO_DB", "PUBLIC", "PRODUCTS", "product_id", "NUMBER"),
     ColumnInfo("DEMO_DB", "PUBLIC", "PRODUCTS", "name", "VARCHAR"),
     ColumnInfo("DEMO_DB", "PUBLIC", "PRODUCTS", "category", "VARCHAR"),
     ColumnInfo("DEMO_DB", "PUBLIC", "PRODUCTS", "price_usd", "FLOAT"),
     ColumnInfo("DEMO_DB", "PUBLIC", "PRODUCTS", "stock_count", "NUMBER"),
-    ColumnInfo("DEMO_DB", "PUBLIC", "PRODUCTS", "erp_sku_legacy", "VARCHAR"),     # DEAD
+    ColumnInfo("DEMO_DB", "PUBLIC", "PRODUCTS", "erp_sku_legacy", "VARCHAR"),  # DEAD
     ColumnInfo("DEMO_DB", "PUBLIC", "PRODUCTS", "is_active", "BOOLEAN"),
-
     # PUBLIC.ORDER_ITEMS  (6 columns — heavily queried)
     ColumnInfo("DEMO_DB", "PUBLIC", "ORDER_ITEMS", "order_item_id", "NUMBER"),
     ColumnInfo("DEMO_DB", "PUBLIC", "ORDER_ITEMS", "order_id", "NUMBER"),
@@ -63,7 +58,6 @@ DEMO_COLUMNS = [
     ColumnInfo("DEMO_DB", "PUBLIC", "ORDER_ITEMS", "quantity", "NUMBER"),
     ColumnInfo("DEMO_DB", "PUBLIC", "ORDER_ITEMS", "unit_price", "FLOAT"),
     ColumnInfo("DEMO_DB", "PUBLIC", "ORDER_ITEMS", "discount_pct", "FLOAT"),
-
     # MARKETING.CAMPAIGNS  (8 columns)
     ColumnInfo("DEMO_DB", "MARKETING", "CAMPAIGNS", "campaign_id", "NUMBER"),
     ColumnInfo("DEMO_DB", "MARKETING", "CAMPAIGNS", "campaign_name", "VARCHAR"),
@@ -72,8 +66,7 @@ DEMO_COLUMNS = [
     ColumnInfo("DEMO_DB", "MARKETING", "CAMPAIGNS", "spend_usd", "FLOAT"),
     ColumnInfo("DEMO_DB", "MARKETING", "CAMPAIGNS", "impressions", "NUMBER"),
     ColumnInfo("DEMO_DB", "MARKETING", "CAMPAIGNS", "old_attribution_model", "VARCHAR"),  # DEAD
-    ColumnInfo("DEMO_DB", "MARKETING", "CAMPAIGNS", "fb_pixel_id_deprecated", "VARCHAR"), # DEAD
-
+    ColumnInfo("DEMO_DB", "MARKETING", "CAMPAIGNS", "fb_pixel_id_deprecated", "VARCHAR"),  # DEAD
     # MARKETING.EMAIL_EVENTS  (7 columns)
     ColumnInfo("DEMO_DB", "MARKETING", "EMAIL_EVENTS", "event_id", "NUMBER"),
     ColumnInfo("DEMO_DB", "MARKETING", "EMAIL_EVENTS", "user_id", "NUMBER"),
@@ -81,8 +74,7 @@ DEMO_COLUMNS = [
     ColumnInfo("DEMO_DB", "MARKETING", "EMAIL_EVENTS", "sent_at", "TIMESTAMP_NTZ"),
     ColumnInfo("DEMO_DB", "MARKETING", "EMAIL_EVENTS", "opened_at", "TIMESTAMP_NTZ"),
     ColumnInfo("DEMO_DB", "MARKETING", "EMAIL_EVENTS", "mailchimp_list_id_v1", "VARCHAR"),  # DEAD
-    ColumnInfo("DEMO_DB", "MARKETING", "EMAIL_EVENTS", "legacy_template_key", "VARCHAR"),   # DEAD
-
+    ColumnInfo("DEMO_DB", "MARKETING", "EMAIL_EVENTS", "legacy_template_key", "VARCHAR"),  # DEAD
     # FINANCE.INVOICES  (8 columns)
     ColumnInfo("DEMO_DB", "FINANCE", "INVOICES", "invoice_id", "NUMBER"),
     ColumnInfo("DEMO_DB", "FINANCE", "INVOICES", "order_id", "NUMBER"),
@@ -92,7 +84,6 @@ DEMO_COLUMNS = [
     ColumnInfo("DEMO_DB", "FINANCE", "INVOICES", "paid_at", "TIMESTAMP_NTZ"),
     ColumnInfo("DEMO_DB", "FINANCE", "INVOICES", "xero_sync_status", "VARCHAR"),  # DEAD
     ColumnInfo("DEMO_DB", "FINANCE", "INVOICES", "currency", "VARCHAR"),
-
     # FINANCE.REFUNDS  (6 columns)
     ColumnInfo("DEMO_DB", "FINANCE", "REFUNDS", "refund_id", "NUMBER"),
     ColumnInfo("DEMO_DB", "FINANCE", "REFUNDS", "order_id", "NUMBER"),
@@ -100,18 +91,16 @@ DEMO_COLUMNS = [
     ColumnInfo("DEMO_DB", "FINANCE", "REFUNDS", "reason", "VARCHAR"),
     ColumnInfo("DEMO_DB", "FINANCE", "REFUNDS", "created_at", "TIMESTAMP_NTZ"),
     ColumnInfo("DEMO_DB", "FINANCE", "REFUNDS", "processed_by_user", "VARCHAR"),
-
     # STAGING.RAW_EVENTS  (5 columns)
     ColumnInfo("DEMO_DB", "STAGING", "RAW_EVENTS", "event_id", "VARCHAR"),
     ColumnInfo("DEMO_DB", "STAGING", "RAW_EVENTS", "event_type", "VARCHAR"),
     ColumnInfo("DEMO_DB", "STAGING", "RAW_EVENTS", "payload", "VARIANT"),
-    ColumnInfo("DEMO_DB", "STAGING", "RAW_EVENTS", "ingest_v1_col", "VARCHAR"),   # DEAD
-    ColumnInfo("DEMO_DB", "STAGING", "RAW_EVENTS", "deprecated_session_id", "VARCHAR"), # DEAD
-
+    ColumnInfo("DEMO_DB", "STAGING", "RAW_EVENTS", "ingest_v1_col", "VARCHAR"),  # DEAD
+    ColumnInfo("DEMO_DB", "STAGING", "RAW_EVENTS", "deprecated_session_id", "VARCHAR"),  # DEAD
     # STAGING.TEMP_MIGRATION  (3 columns — legacy table)
     ColumnInfo("DEMO_DB", "STAGING", "TEMP_MIGRATION", "row_id", "NUMBER"),
     ColumnInfo("DEMO_DB", "STAGING", "TEMP_MIGRATION", "migrated_data_blob", "VARCHAR"),  # DEAD
-    ColumnInfo("DEMO_DB", "STAGING", "TEMP_MIGRATION", "migration_v1_flag", "BOOLEAN"), # DEAD
+    ColumnInfo("DEMO_DB", "STAGING", "TEMP_MIGRATION", "migration_v1_flag", "BOOLEAN"),  # DEAD
 ]
 
 
@@ -161,7 +150,7 @@ def _make_queries() -> list[QueryRecord]:
 
     # Spread queries across the last 90 days with varied timestamps
     for i, query_text in enumerate(active_queries * 5):  # ~100 total query executions
-        days_ago = (i * 90.0 / (len(active_queries) * 5))
+        days_ago = i * 90.0 / (len(active_queries) * 5)
         executed_at = now - timedelta(days=days_ago)
         queries.append(
             QueryRecord(
@@ -176,7 +165,7 @@ def _make_queries() -> list[QueryRecord]:
     return queries
 
 
-def run_demo(min_confidence: str = "low") -> Tuple[list[DeadColumn], int]:
+def run_demo(min_confidence: str = "low") -> tuple[list[DeadColumn], int]:
     """
     Run the dead-column analysis on synthetic data.
 

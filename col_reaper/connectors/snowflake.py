@@ -33,8 +33,9 @@ from __future__ import annotations
 import os
 import re
 import time
+from collections.abc import Iterator
 from datetime import datetime, timezone
-from typing import Callable, Iterator, List, Optional
+from typing import Callable
 
 from col_reaper.connectors.base import BaseConnector, ColumnInfo, QueryRecord
 
@@ -46,7 +47,7 @@ COLUMN_BATCH_SIZE = 5_000
 
 # Identifier regex: only allow alphanumeric + underscore + hyphen + dot.
 # Snowflake identifiers are ASCII; we reject anything that could be injected.
-_SAFE_IDENTIFIER_RE = re.compile(r'^[A-Za-z0-9_\-\.]+$')
+_SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_\-\.]+$")
 
 
 def _safe_identifier(value: str, name: str = "identifier") -> str:
@@ -87,14 +88,14 @@ class SnowflakeConnector(BaseConnector):
 
     def __init__(
         self,
-        account: Optional[str] = None,
-        user: Optional[str] = None,
-        password: Optional[str] = None,
-        database: Optional[str] = None,
-        warehouse: Optional[str] = None,
-        role: Optional[str] = None,
-        schema: Optional[str] = None,
-        private_key_path: Optional[str] = None,
+        account: str | None = None,
+        user: str | None = None,
+        password: str | None = None,
+        database: str | None = None,
+        warehouse: str | None = None,
+        role: str | None = None,
+        schema: str | None = None,
+        private_key_path: str | None = None,
         login_timeout: int = 60,
         network_timeout: int = 300,
         max_retries: int = 3,
@@ -148,7 +149,7 @@ class SnowflakeConnector(BaseConnector):
         if self.schema:
             connect_kwargs["schema"] = self.schema
 
-        last_exc: Optional[Exception] = None
+        last_exc: Exception | None = None
         for attempt in range(1, self.max_retries + 1):
             try:
                 self._conn = snowflake.connector.connect(**connect_kwargs)
@@ -156,7 +157,7 @@ class SnowflakeConnector(BaseConnector):
             except Exception as exc:
                 last_exc = exc
                 if attempt < self.max_retries:
-                    wait = 2 ** attempt  # 2s, 4s, 8s
+                    wait = 2**attempt  # 2s, 4s, 8s
                     time.sleep(wait)
 
         raise RuntimeError(
@@ -191,10 +192,10 @@ class SnowflakeConnector(BaseConnector):
 
     def get_columns(
         self,
-        database: Optional[str] = None,
-        schema: Optional[str] = None,
-        progress_callback: Optional[Callable[[int], None]] = None,
-    ) -> List[ColumnInfo]:
+        database: str | None = None,
+        schema: str | None = None,
+        progress_callback: Callable[[int], None] | None = None,
+    ) -> list[ColumnInfo]:
         """
         Fetch all columns from INFORMATION_SCHEMA.COLUMNS using server-side
         streaming (fetchmany) to handle schemas with 100,000+ columns without OOM.
@@ -236,7 +237,7 @@ class SnowflakeConnector(BaseConnector):
 
         cur.execute(query)
 
-        columns: List[ColumnInfo] = []
+        columns: list[ColumnInfo] = []
         while True:
             rows = cur.fetchmany(COLUMN_BATCH_SIZE)
             if not rows:
@@ -260,7 +261,7 @@ class SnowflakeConnector(BaseConnector):
     def stream_query_history(
         self,
         since_days: int = 90,
-        database: Optional[str] = None,
+        database: str | None = None,
     ) -> Iterator[QueryRecord]:
         """
         Stream recent queries from ACCOUNT_USAGE.QUERY_HISTORY in batches.
@@ -363,8 +364,8 @@ class SnowflakeConnector(BaseConnector):
     def get_query_history(
         self,
         since_days: int = 90,
-        database: Optional[str] = None,
-    ) -> List[QueryRecord]:
+        database: str | None = None,
+    ) -> list[QueryRecord]:
         """
         Fetch all recent queries as a list.
 

@@ -34,7 +34,6 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Optional
 
 import sqlglot
 import sqlglot.expressions as exp
@@ -170,19 +169,16 @@ def _column_is_referenced(
         return True
 
     # Tier 4: database.schema.table.column
-    if (db_norm, schema_norm, table_norm, col_norm) in references:
-        return True
-
-    return False
+    return (db_norm, schema_norm, table_norm, col_norm) in references
 
 
 def find_dead_columns(
     columns: list[ColumnInfo],
     queries: list[QueryRecord],
     since_days: int = 90,
-    exclude_columns: Optional[list[str]] = None,
-    exclude_tables: Optional[list[str]] = None,
-    exclude_schemas: Optional[list[str]] = None,
+    exclude_columns: list[str] | None = None,
+    exclude_tables: list[str] | None = None,
+    exclude_schemas: list[str] | None = None,
     min_confidence: str = "low",
 ) -> list[DeadColumn]:
     """
@@ -270,9 +266,24 @@ def find_dead_columns(
 
         # Confidence scoring
         col_norm = _normalize(col.column)
-        if col_norm in {"id", "created_at", "updated_at", "deleted_at", "name",
-                        "type", "status", "value", "key", "code", "flag",
-                        "timestamp", "date", "time", "user_id", "order_id"}:
+        if col_norm in {
+            "id",
+            "created_at",
+            "updated_at",
+            "deleted_at",
+            "name",
+            "type",
+            "status",
+            "value",
+            "key",
+            "code",
+            "flag",
+            "timestamp",
+            "date",
+            "time",
+            "user_id",
+            "order_id",
+        }:
             confidence = "low"
         elif len(col_norm) <= 3:
             confidence = "medium"
@@ -284,7 +295,6 @@ def find_dead_columns(
             continue
 
         # Look up last-seen from our single-pass map
-        last_seen_key = (col_norm, col_norm)  # bare name self-ref not useful
         # Try table-qualified key
         table_key = (_normalize(col.table), col_norm)
         last = last_seen_map.get(table_key)
@@ -293,18 +303,20 @@ def find_dead_columns(
             bare_key = (col_norm, col_norm)
             last = last_seen_map.get(bare_key)
 
-        days_since: Optional[int] = None
+        days_since: int | None = None
         if last is not None:
             delta = now - last
             days_since = delta.days
 
-        dead.append(DeadColumn(
-            column=col,
-            last_seen=last,
-            days_since_last_use=days_since,
-            query_count_in_window=0,
-            confidence=confidence,
-        ))
+        dead.append(
+            DeadColumn(
+                column=col,
+                last_seen=last,
+                days_since_last_use=days_since,
+                query_count_in_window=0,
+                confidence=confidence,
+            )
+        )
 
     dead.sort(key=lambda d: (d.column.schema, d.column.table, d.column.column))
 

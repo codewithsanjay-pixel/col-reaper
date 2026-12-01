@@ -38,12 +38,11 @@ from __future__ import annotations
 import os
 import re
 from datetime import datetime, timezone
-from typing import List, Optional
 
 from col_reaper.connectors.base import BaseConnector, ColumnInfo, QueryRecord
 
 # Identifier regex: project IDs and dataset IDs can contain only these chars.
-_SAFE_IDENTIFIER_RE = re.compile(r'^[A-Za-z0-9_\-\.]+$')
+_SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_\-\.]+$")
 
 
 def _safe_identifier(value: str, name: str = "identifier") -> str:
@@ -79,10 +78,10 @@ class BigQueryConnector(BaseConnector):
 
     def __init__(
         self,
-        project: Optional[str] = None,
-        dataset: Optional[str] = None,
-        credentials_path: Optional[str] = None,
-        region: Optional[str] = None,
+        project: str | None = None,
+        dataset: str | None = None,
+        credentials_path: str | None = None,
+        region: str | None = None,
     ) -> None:
         self.project = project or os.environ.get("GOOGLE_CLOUD_PROJECT", "")
         self.dataset = dataset or os.environ.get("BIGQUERY_DATASET", "")
@@ -120,9 +119,7 @@ class BigQueryConnector(BaseConnector):
                 self.credentials_path,
                 scopes=["https://www.googleapis.com/auth/cloud-platform"],
             )
-            self._client = bigquery.Client(
-                project=self.project, credentials=credentials
-            )
+            self._client = bigquery.Client(project=self.project, credentials=credentials)
         else:
             # Uses ADC (Application Default Credentials)
             self._client = bigquery.Client(project=self.project)
@@ -138,9 +135,9 @@ class BigQueryConnector(BaseConnector):
 
     def get_columns(
         self,
-        database: Optional[str] = None,
-        schema: Optional[str] = None,
-    ) -> List[ColumnInfo]:
+        database: str | None = None,
+        schema: str | None = None,
+    ) -> list[ColumnInfo]:
         """
         Fetch all columns from INFORMATION_SCHEMA.COLUMNS.
 
@@ -160,9 +157,13 @@ class BigQueryConnector(BaseConnector):
         """
         client = self._get_client()
         project = _safe_identifier(database or self.project, "project")
-        dataset_filter = _safe_identifier(schema or self.dataset, "dataset") if (schema or self.dataset) else None
+        dataset_filter = (
+            _safe_identifier(schema or self.dataset, "dataset")
+            if (schema or self.dataset)
+            else None
+        )
 
-        columns: List[ColumnInfo] = []
+        columns: list[ColumnInfo] = []
 
         if dataset_filter:
             datasets = [dataset_filter]
@@ -203,8 +204,8 @@ class BigQueryConnector(BaseConnector):
     def get_query_history(
         self,
         since_days: int = 90,
-        database: Optional[str] = None,
-    ) -> List[QueryRecord]:
+        database: str | None = None,
+    ) -> list[QueryRecord]:
         """
         Fetch recent SELECT queries from INFORMATION_SCHEMA.JOBS_BY_PROJECT.
 
@@ -244,7 +245,7 @@ class BigQueryConnector(BaseConnector):
             ORDER BY creation_time DESC
         """
 
-        records: List[QueryRecord] = []
+        records: list[QueryRecord] = []
         try:
             # result() returns a RowIterator — BigQuery paginates internally.
             # This handles 1M+ rows without a LIMIT and without OOM.
@@ -274,8 +275,8 @@ class BigQueryConnector(BaseConnector):
             msg = str(exc)
             if "region" in msg.lower() or "not found" in msg.lower():
                 hint = (
-                    f"\nYour project may be in a different region. "
-                    f"Set BIGQUERY_REGION=eu (or your region) and try again."
+                    "\nYour project may be in a different region. "
+                    "Set BIGQUERY_REGION=eu (or your region) and try again."
                 )
             elif "permission" in msg.lower() or "denied" in msg.lower():
                 hint = (
@@ -284,9 +285,7 @@ class BigQueryConnector(BaseConnector):
                 )
             else:
                 hint = ""
-            raise RuntimeError(
-                f"Failed to fetch BigQuery job history: {exc}{hint}"
-            ) from exc
+            raise RuntimeError(f"Failed to fetch BigQuery job history: {exc}{hint}") from exc
 
         return records
 

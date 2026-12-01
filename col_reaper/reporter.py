@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import sys
 from datetime import datetime, timezone
-from typing import Optional, TextIO
+from typing import TextIO
 
 from col_reaper.connectors.base import DeadColumn
 
@@ -52,6 +52,7 @@ def _deprecation_comment(dc: DeadColumn, since_days: int) -> str:
 # Terminal (rich)
 # ---------------------------------------------------------------------------
 
+
 def print_terminal(
     dead_columns: list[DeadColumn],
     since_days: int,
@@ -61,9 +62,9 @@ def print_terminal(
 ) -> None:
     """Print a rich table to the terminal."""
     try:
+        from rich import box
         from rich.console import Console
         from rich.table import Table
-        from rich import box
         from rich.text import Text
     except ImportError:
         # Fall back to plain text if rich is not installed
@@ -85,8 +86,7 @@ def print_terminal(
         f"[bold red]⚰  col-reaper[/bold red]  |  "
         f"[bold]{warehouse}[/bold]  |  "
         f"lookback: [bold]{since_days}d[/bold]  |  "
-        f"found: [bold red]{len(dead_columns)}[/bold red] dead columns"
-        + dry_tag
+        f"found: [bold red]{len(dead_columns)}[/bold red] dead columns" + dry_tag
     )
     console.print()
 
@@ -126,7 +126,7 @@ def print_terminal(
         )
     else:
         console.print(
-            f"\n[dim]Run with [bold]--format sql[/bold] to generate DROP COLUMN statements.[/dim]\n"
+            "\n[dim]Run with [bold]--format sql[/bold] to generate DROP COLUMN statements.[/dim]\n"
         )
 
 
@@ -143,8 +143,14 @@ def print_plain(
         return
 
     tag = " [DRY RUN]" if dry_run else ""
-    print(f"col-reaper | {warehouse} | {since_days}d | {len(dead_columns)} dead columns{tag}\n", file=out)
-    print(f"{'Schema':<20} {'Table':<30} {'Column':<30} {'Type':<20} {'Last Seen':<15} Confidence", file=out)
+    print(
+        f"col-reaper | {warehouse} | {since_days}d | {len(dead_columns)} dead columns{tag}\n",
+        file=out,
+    )
+    print(
+        f"{'Schema':<20} {'Table':<30} {'Column':<30} {'Type':<20} {'Last Seen':<15} Confidence",
+        file=out,
+    )
     print("-" * 120, file=out)
     for dc in dead_columns:
         print(
@@ -157,6 +163,7 @@ def print_plain(
 # ---------------------------------------------------------------------------
 # JSON
 # ---------------------------------------------------------------------------
+
 
 def print_json(
     dead_columns: list[DeadColumn],
@@ -198,6 +205,7 @@ def print_json(
 # Markdown
 # ---------------------------------------------------------------------------
 
+
 def print_markdown(
     dead_columns: list[DeadColumn],
     since_days: int,
@@ -209,7 +217,10 @@ def print_markdown(
     now = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     tag = " _(dry run)_" if dry_run else ""
     print(f"## col-reaper scan — {warehouse}", file=out)
-    print(f"_Generated {now} · lookback {since_days} days · {len(dead_columns)} dead columns found{tag}_\n", file=out)
+    print(
+        f"_Generated {now} · lookback {since_days} days · {len(dead_columns)} dead columns found{tag}_\n",
+        file=out,
+    )
 
     if not dead_columns:
         print("✅ No dead columns found.", file=out)
@@ -247,6 +258,7 @@ def print_markdown(
 # SQL migration
 # ---------------------------------------------------------------------------
 
+
 def print_sql(
     dead_columns: list[DeadColumn],
     since_days: int,
@@ -266,7 +278,9 @@ def print_sql(
     if dry_run:
         print("-- DRY RUN: These are review comments, NOT DROP statements.", file=out)
         print("-- Step 1: Paste these comments into your migration tool to mark columns.", file=out)
-        print("-- Step 2: Monitor for 30 days. If no complaints, re-run without --dry-run.", file=out)
+        print(
+            "-- Step 2: Monitor for 30 days. If no complaints, re-run without --dry-run.", file=out
+        )
     else:
         print("-- REVIEW CAREFULLY before running. These columns had zero", file=out)
         print(f"-- SELECT references in the last {since_days} days.", file=out)
@@ -295,6 +309,7 @@ def print_sql(
 # HTML (self-contained, no external dependencies)
 # ---------------------------------------------------------------------------
 
+
 def print_html(
     dead_columns: list[DeadColumn],
     since_days: int,
@@ -306,6 +321,12 @@ def print_html(
     now = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     tag = " (DRY RUN)" if dry_run else ""
 
+    # Build schema options separately to avoid nested f-string quote conflicts on Python 3.9
+    schema_options = "".join(
+        f"<option>{s}</option>" for s in sorted({d.column.schema for d in dead_columns})
+    )
+    action_header = "Action (DRY RUN)" if dry_run else "Drop Statement"
+
     rows_html = ""
     for dc in dead_columns:
         confidence_class = {
@@ -314,11 +335,7 @@ def print_html(
             "low": "conf-low",
         }.get(dc.confidence, "")
 
-        action = (
-            _deprecation_comment(dc, since_days)
-            if dry_run
-            else dc.drop_statement
-        )
+        action = _deprecation_comment(dc, since_days) if dry_run else dc.drop_statement
 
         rows_html += f"""
         <tr>
@@ -395,7 +412,11 @@ def print_html(
   Generated: <strong>{now}</strong>
 </div>
 
-{"<div class='dry-run-banner'>⚠️ <strong>DRY RUN</strong> — the action column contains deprecation comments, not DROP statements. Review these columns, then re-run without --dry-run to get the migration script.</div>" if dry_run else ""}
+{
+        "<div class='dry-run-banner'>⚠️ <strong>DRY RUN</strong> — the action column contains deprecation comments, not DROP statements. Review these columns, then re-run without --dry-run to get the migration script.</div>"
+        if dry_run
+        else ""
+    }
 
 <div class="stats">
   <div class="stat">
@@ -412,13 +433,18 @@ def print_html(
   </div>
   <div class="stat">
     <div class="stat-label">Medium</div>
-    <div class="stat-value" style="color:var(--yellow)">{sum(1 for d in dead_columns if d.confidence == "medium")}</div>
+    <div class="stat-value" style="color:var(--yellow)">{
+        sum(1 for d in dead_columns if d.confidence == "medium")
+    }</div>
   </div>
 </div>
 
 {empty_msg}
 
-{"" if not dead_columns else f"""
+{
+        ""
+        if not dead_columns
+        else f'''
 <div class="filter-bar">
   <input id="search" type="text" placeholder="Filter columns…" oninput="filterTable()">
   <select id="confFilter" onchange="filterTable()">
@@ -429,7 +455,7 @@ def print_html(
   </select>
   <select id="schemaFilter" onchange="filterTable()">
     <option value="">All schemas</option>
-    {"".join(f'<option>{s}</option>' for s in sorted(set(d.column.schema for d in dead_columns)))}
+    {schema_options}
   </select>
 </div>
 
@@ -442,13 +468,14 @@ def print_html(
       <th onclick="sortTable(3)">Type ↕</th>
       <th onclick="sortTable(4)">Last Seen ↕</th>
       <th onclick="sortTable(5)">Confidence ↕</th>
-      <th>{"Action (DRY RUN)" if dry_run else "Drop Statement"}</th>
+      <th>{action_header}</th>
     </tr>
   </thead>
   <tbody>
     {rows_html}
   </tbody>
-</table>"""}
+</table>'''
+    }
 
 <div class="footer">
   Generated by <a href="https://github.com/codewithsanjay-pixel/col-reaper">col-reaper</a>
@@ -510,7 +537,7 @@ def render(
     since_days: int,
     warehouse: str,
     fmt: str = "terminal",
-    out: Optional[TextIO] = None,
+    out: TextIO | None = None,
     dry_run: bool = False,
 ) -> None:
     """
@@ -529,8 +556,6 @@ def render(
 
     formatter = FORMATTERS.get(fmt)
     if formatter is None:
-        raise ValueError(
-            f"Unknown format '{fmt}'. Choose one of: {', '.join(FORMATTERS)}"
-        )
+        raise ValueError(f"Unknown format '{fmt}'. Choose one of: {', '.join(FORMATTERS)}")
 
     formatter(dead_columns, since_days, warehouse, out, dry_run=dry_run)
