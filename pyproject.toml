@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "col-reaper"
+version = "0.1.0"
+description = "Find dead columns in your data warehouse — columns nobody has queried in days"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [
+    { name = "Sanjay Kandimalla", email = "sanjay99llxx@users.noreply.github.com" },
+]
+keywords = ["data-engineering", "snowflake", "bigquery", "dead-columns", "data-warehouse", "schema"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Database",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+dependencies = [
+    "click>=8.0",
+    "rich>=13.0",
+    "sqlglot>=23.0",
+]
+
+[project.optional-dependencies]
+snowflake = ["snowflake-connector-python>=3.0"]
+bigquery = ["google-cloud-bigquery>=3.0"]
+all = ["snowflake-connector-python>=3.0", "google-cloud-bigquery>=3.0"]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "ruff>=0.1",
+]
+
+[project.scripts]
+col-reaper = "col_reaper.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/codewithsanjay-pixel/col-reaper"
+Repository = "https://github.com/codewithsanjay-pixel/col-reaper"
+Issues = "https://github.com/codewithsanjay-pixel/col-reaper/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["col_reaper*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
