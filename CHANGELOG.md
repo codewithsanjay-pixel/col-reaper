@@ -11,6 +11,20 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [0.4.1] — 2026-12-01
+
+### Fixed
+- `col_reaper/__init__.py` `__version__` string corrected to `"0.4.1"` (was
+  accidentally left at `"0.3.0"` in the v0.4.0 wheel, so `col-reaper --version`
+  reported the wrong version despite the correct package being installed)
+- CI workflow: SHA-256 checksum generation moved to after the PyPI upload step
+  to prevent `InvalidDistribution: Unknown distribution format: 'SHA256SUMS'`
+  error from the `pypa/gh-action-pypi-publish` action
+- CI workflow: macOS runners temporarily removed from test matrix due to GitHub
+  capacity constraints blocking the release job
+
+---
+
 ## [0.4.0] — 2026-12-01
 
 ### Added
@@ -131,7 +145,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-[Unreleased]: https://github.com/codewithsanjay-pixel/col-reaper/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/codewithsanjay-pixel/col-reaper/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/codewithsanjay-pixel/col-reaper/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/codewithsanjay-pixel/col-reaper/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/codewithsanjay-pixel/col-reaper/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/codewithsanjay-pixel/col-reaper/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/codewithsanjay-pixel/col-reaper/releases/tag/v0.1.0
