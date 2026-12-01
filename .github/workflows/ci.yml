@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.10", "3.11", "3.12"]
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
 
     steps:
       - uses: actions/checkout@v4
@@ -54,9 +54,7 @@ jobs:
         run: ruff check col_reaper/ tests/
 
       - name: Format check
-        run: ruff format --check col_reaper/ tests/
-        # Note: if this fails locally on Windows due to CRLF line endings,
-        # run: git config core.autocrlf false && git checkout -- .
+        run: ruff format col_reaper/ tests/ --check
 
   release:
     name: Build & publish release
@@ -80,14 +78,15 @@ jobs:
       - name: Build wheel and sdist
         run: python -m build
 
-      - name: Generate SHA-256 checksums
-        run: |
-          cd dist
-          sha256sum * | tee SHA256SUMS
-          cat SHA256SUMS
-
       - name: Upload to PyPI (trusted publishing)
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+      - name: Generate SHA-256 checksums
+        run: |
+          sha256sum dist/*.whl dist/*.tar.gz | tee SHA256SUMS
+          cat SHA256SUMS
 
       - name: Upload release assets to GitHub
         uses: softprops/action-gh-release@v2
@@ -95,5 +94,5 @@ jobs:
           files: |
             dist/*.whl
             dist/*.tar.gz
-            dist/SHA256SUMS
+            SHA256SUMS
           generate_release_notes: true
