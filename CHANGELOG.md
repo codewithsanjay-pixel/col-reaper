@@ -9,8 +9,86 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+---
+
+## [0.4.0] — 2026-12-01
+
 ### Added
-- Initial public release
+- **`slack` command** — posts a weekly schema health digest to any Slack channel
+  via an incoming webhook; uses Slack Block Kit for rich formatting with headers,
+  stat fields, top-offending tables, and a colour-coded Data Debt Score
+- **`slack_digest` module** (`col_reaper/slack_digest.py`) — `build_digest()`,
+  `send_to_slack()`, `format_digest_terminal()` with trend indicators (week-over-week
+  delta for dead columns and score) and zero extra dependencies (stdlib `urllib` only)
+- **`--dry-run` flag** on `slack` command — renders the full Block Kit message as
+  plain text in the terminal so the digest can be previewed before sending
+- **`tests/test_slack_digest.py`** — 7 unit tests covering payload structure,
+  trend calculations, top-table aggregation, and terminal rendering
+
+---
+
+## [0.3.0] — 2026-12-01
+
+### Added
+- **`wide-tables` command** — finds tables with high dead-column ratios that cause
+  Snowflake micro-partition overhead and slow SELECT * queries; flags Time Travel
+  storage risk; grades tables A–F by efficiency; supports `--min-columns` and
+  `--min-dead-ratio` thresholds
+- **`score` command** — Data Debt Score (0–100) across 5 weighted dimensions:
+  Column Utilization, Table Freshness, Documentation Coverage, Compliance
+  Readiness, and Schema Hygiene; produces a letter grade (A–F) with per-dimension
+  breakdown; accepts optional dbt manifest for Documentation score
+- **`wide_tables` module** (`col_reaper/wide_tables.py`) — `find_wide_tables()`,
+  `format_wide_tables_terminal()`, and `format_wide_tables_json()` with
+  severity classification and SELECT * detection
+- **`debt_score` module** (`col_reaper/debt_score.py`) — `score_all_schemas()`,
+  `format_debt_score_terminal()`, and `format_debt_score_json()` with configurable
+  thresholds and dimension weights
+
+### Changed
+- `pyproject.toml` version bumped from `0.2.0` → `0.3.0` (synced with `__init__.py`)
+- `pyproject.toml` description updated to reflect full platform scope
+- `pyproject.toml` keywords expanded: added `dbt`, `compliance`, `gdpr`, `hipaa`,
+  `schema-management`, `data-debt`
+- `Development Status` classifier changed from `3 - Alpha` to `4 - Beta`
+- CI lint step updated: `ruff --fix` + `ruff format` before `git diff --exit-code`
+  to handle platform line-ending differences (CRLF on Windows → LF on Linux runner)
+
+### Fixed
+- `tests/test_dbt_integration.py` — `pytest.raises(Exception)` → `pytest.raises((ValueError, KeyError, TypeError))` to satisfy ruff B017
+- `tests/test_compliance.py`, `test_dead_tables.py`, `test_lineage.py`,
+  `test_pii.py`, `test_wide_tables.py` — removed unused `import pytest` (ruff F401)
+
+---
+
+## [0.2.0] — 2026-11-30
+
+### Added
+- **`tables` command** — dead table detection (ghost / write-only / rarely-read)
+- **`impact` command** — "What breaks if I drop this column?" lineage analysis
+- **`compliance` command** — GDPR / HIPAA / CCPA / PCI-DSS / SOC2 / ISO 27001
+  PII exposure mapping across 9 identifier categories
+- **`dbt-check` command** — cross-reference dbt `manifest.json` against warehouse;
+  finds orphaned models, undocumented columns, and shadow columns
+- **`explain` command** — explains how col-reaper works and what permissions it needs
+- **Dead table module** (`col_reaper/dead_tables.py`) — classifies ghost, write-only,
+  and rarely-read tables
+- **Impact / lineage module** (`col_reaper/impact.py`, `col_reaper/lineage.py`) —
+  CTAS + INSERT INTO lineage with SELECT * dark-usage warnings
+- **Compliance module** (`col_reaper/compliance.py`, `col_reaper/pii.py`) —
+  PII detection with per-framework rule sets
+- **dbt integration module** (`col_reaper/dbt_integration.py`) — manifest parser
+  and cross-reference engine
+- **Cost estimation** (`col_reaper/cost.py`) — Snowflake credit cost approximation
+  per dead column
+- **Ignore list** (`col_reaper/ignore.py`) — `.col-reaper-ignore` file support
+  for whitelisting columns
+- **Scoring module** (`col_reaper/scoring.py`) — confidence scoring engine
+- GitHub Actions CI matrix (Python 3.10/3.11/3.12 × ubuntu/macos)
+- Dependabot configuration for dependency updates
+- Issue templates (bug report, feature request, new connector)
+- Pull request template
+- Workflow template for weekly warehouse hygiene scans
 
 ---
 
@@ -48,11 +126,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   roles for BigQuery (no dataViewer required)
 - **SECURITY.md** — zero-data-exfiltration guarantee, network audit instructions
 - **CONTRIBUTING.md** — dev setup, project structure, adding a new connector
-- Full test suite (50 tests)
-- GitHub Actions CI matrix (Python 3.9 – 3.12, Ubuntu / macOS)
+- Full test suite (50+ tests)
 - MIT License
 
 ---
 
-[Unreleased]: https://github.com/codewithsanjay-pixel/col-reaper/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/codewithsanjay-pixel/col-reaper/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/codewithsanjay-pixel/col-reaper/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/codewithsanjay-pixel/col-reaper/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/codewithsanjay-pixel/col-reaper/releases/tag/v0.1.0

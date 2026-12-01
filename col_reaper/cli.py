@@ -1444,5 +1444,133 @@ def score(
         click.echo(out_text)
 
 
+@main.command()
+@click.option("--webhook", "-w", required=True, envvar="SLACK_WEBHOOK_URL",
+              help="Slack incoming webhook URL (or set SLACK_WEBHOOK_URL env var).")
+@click.option("--warehouse", type=click.Choice(["snowflake", "bigquery"], case_sensitive=False),
+              default=None, help="Warehouse to connect to.")
+@click.option("--days", default=90, show_default=True,
+              help="Lookback window in days for dead column detection.")
+@click.option("--manifest", default=None,
+              help="Path to dbt manifest.json (enables Documentation score).")
+@click.option("--dry-run", is_flag=True, default=False,
+              help="Preview the Slack message in the terminal without sending it.")
+# Snowflake options
+@click.option("--account", envvar="SNOWFLAKE_ACCOUNT", default=None, help="Snowflake account.")
+@click.option("--user", envvar="SNOWFLAKE_USER", default=None, help="Snowflake user.")
+@click.option("--password", envvar="SNOWFLAKE_PASSWORD", default=None, help="Snowflake password.")
+@click.option("--database", "sf_database", envvar="SNOWFLAKE_DATABASE", default=None, help="Snowflake database.")
+@click.option("--sf-warehouse", envvar="SNOWFLAKE_WAREHOUSE", default=None, help="Snowflake virtual warehouse.")
+@click.option("--role", envvar="SNOWFLAKE_ROLE", default=None, help="Snowflake role.")
+@click.option("--schema", "sf_schema", envvar="SNOWFLAKE_SCHEMA", default=None, help="Snowflake schema.")
+# BigQuery options
+@click.option("--project", envvar="BIGQUERY_PROJECT", default=None, help="BigQuery project.")
+@click.option("--dataset", envvar="BIGQUERY_DATASET", default=None, help="BigQuery dataset.")
+@click.option("--credentials", envvar="GOOGLE_APPLICATION_CREDENTIALS", default=None,
+              help="Path to GCP service account JSON.")
+@click.option("--region", envvar="BIGQUERY_REGION", default=None, help="BigQuery region.")
+def slack(webhook, warehouse, days, manifest, dry_run,
+          account, user, password, sf_database, sf_warehouse, role, sf_schema,
+          project, dataset, credentials, region):
+    """Post a weekly schema health digest to a Slack channel.
+
+    Set up a Slack incoming webhook at api.slack.com/apps, then run:
+
+        col-reaper slack --webhook https://hooks.slack.com/... --warehouse snowflake
+
+    Or store the webhook in SLACK_WEBHOOK_URL and omit --webhook.
+    Use --dry-run to preview the message before sending.
+    """
+    from col_reaper.slack_digest import build_digest, send_to_slack, format_digest_terminal
+
+    # Collect analysis results
+    dead_columns: list = []
+    dead_tables: list = []
+    compliance_issues: list = []
+    debt_score_result = None
+    database = "UNKNOWN"
+
+    if warehouse:
+        try:
+            if warehouse.lower() == "snowflake":
+                conn = _build_snowflake_connector(
+                    account=account,
+                    user=user,
+                    password=password,
+                    database=sf_database,
+                    warehouse=sf_warehouse,
+                    role=role,
+                    schema=sf_schema,
+                )
+                database = sf_database or conn.database or "SNOWFLAKE"
+            else:
+                conn = _build_bigquery_connector(
+                    project=project,
+                    dataset=dataset,
+                    credentials=credentials,
+                    region=region,
+                )
+                database = project or getattr(conn, "project", None) or "BIGQUERY"
+
+            # Dead columns
+            from col_reaper.analyzer import analyze
+            from col_reaper.ignore import load_ignore_list
+            ignore = load_ignore_list()
+            dead_columns = analyze(conn, days=days, ignore=ignore)
+
+            # Dead tables
+            from col_reaper.dead_tables import find_dead_tables
+            dead_tables = find_dead_tables(conn, days=days)
+
+            # Compliance
+            from col_reaper.compliance import find_compliance_issues
+            compliance_issues = find_compliance_issues(dead_columns)
+
+            # Debt score
+            from col_reaper.debt_score import score_all_schemas
+            scores = score_all_schemas(
+                dead_columns=dead_columns,
+                dead_tables=dead_tables,
+                compliance_issues=compliance_issues,
+                manifest_path=manifest,
+            )
+            if scores:
+                s = scores[0]
+                debt_score_result = {
+                    "overall_score": s.overall_score,
+                    "grade": s.grade,
+                }
+
+        except Exception as exc:
+            click.echo(f"⚠️  Could not connect to warehouse: {exc}", err=True)
+            click.echo("    Running digest with empty data (use --dry-run to preview).", err=True)
+    else:
+        click.echo("ℹ️  No --warehouse specified. Building digest with empty data.", err=True)
+
+    payload = build_digest(
+        dead_columns=dead_columns,
+        dead_tables=dead_tables,
+        compliance_issues=compliance_issues,
+        debt_score=debt_score_result,
+        warehouse=warehouse or "demo",
+        database=database,
+        days=days,
+    )
+
+    if dry_run:
+        click.echo("\n── Slack digest preview ──────────────────────────────")
+        click.echo(format_digest_terminal(payload))
+        click.echo("──────────────────────────────────────────────────────")
+        click.echo("✅  Dry run complete. Use without --dry-run to send.")
+        return
+
+    try:
+        send_to_slack(payload, webhook)
+        click.echo("✅  Digest sent to Slack.")
+    except RuntimeError as exc:
+        click.echo(f"❌  Failed to send: {exc}", err=True)
+        raise SystemExit(1)
+
+
 if __name__ == "__main__":
     main()

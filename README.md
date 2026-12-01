@@ -65,7 +65,7 @@ pip install "col-reaper[all]"
 
 ## Commands
 
-col-reaper ships with **10 CLI commands** covering the full schema management lifecycle:
+col-reaper ships with **11 CLI commands** covering the full schema management lifecycle:
 
 ```
 col-reaper demo          Run against synthetic data — no warehouse needed
@@ -76,6 +76,7 @@ col-reaper compliance    GDPR / HIPAA / CCPA / PCI-DSS / SOC2 exposure
 col-reaper dbt-check     Cross-reference dbt manifest against warehouse
 col-reaper wide-tables   Find tables with high dead-column ratio (perf bombs)
 col-reaper score         Data Debt Score: 0–100 schema health across 5 dimensions
+col-reaper slack         Post a weekly schema health digest to Slack
 col-reaper explain       How col-reaper works and what it needs
 col-reaper version       Print version
 ```
@@ -252,6 +253,30 @@ col-reaper scan --warehouse snowflake --days 90 --format sql --output cleanup.sq
 # Shareable HTML report
 col-reaper scan --warehouse snowflake --days 90 --format html --output report.html
 ```
+
+---
+
+### 8. Slack digest
+
+Send a weekly schema health summary directly to your data team's Slack channel — no dashboard login required.
+
+```bash
+# Set webhook once
+export SLACK_WEBHOOK_URL=https://hooks.slack.com/services/T.../B.../xxx
+
+# Preview in terminal first
+col-reaper slack --dry-run --warehouse snowflake
+
+# Send to Slack
+col-reaper slack --warehouse snowflake
+
+# BigQuery
+col-reaper slack --warehouse bigquery --project my-project --days 30
+```
+
+The digest includes: Data Debt Score with letter grade, dead column and table counts, compliance exposure, and the top tables to fix first. Week-over-week trend indicators (+2, -5) show whether schema health is improving.
+
+Set up a Slack incoming webhook at [api.slack.com/apps](https://api.slack.com/apps).
 
 ---
 

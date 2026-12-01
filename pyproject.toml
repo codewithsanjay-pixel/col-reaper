@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "col-reaper"
-version = "0.3.0"
+version = "0.4.0"
 description = "Schema management platform for data warehouses — dead columns, dead tables, compliance analysis, dbt integration, wide-table detection, and data debt scoring"
 readme = "README.md"
 license = { text = "MIT" }
@@ -25,6 +25,9 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Topic :: Database",
     "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: System :: Systems Administration",
+    "Environment :: Console",
+    "Operating System :: OS Independent",
 ]
 
 dependencies = [
@@ -50,6 +53,8 @@ col-reaper = "col_reaper.cli:main"
 Homepage = "https://github.com/codewithsanjay-pixel/col-reaper"
 Repository = "https://github.com/codewithsanjay-pixel/col-reaper"
 Issues = "https://github.com/codewithsanjay-pixel/col-reaper/issues"
+Changelog = "https://github.com/codewithsanjay-pixel/col-reaper/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/codewithsanjay-pixel/col-reaper#readme"
 
 [tool.setuptools.packages.find]
 where = ["."]
