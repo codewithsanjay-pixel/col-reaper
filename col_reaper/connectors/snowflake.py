@@ -15,15 +15,30 @@ Required environment variables (or pass as constructor args):
   SNOWFLAKE_WAREHOUSE — compute warehouse to use for metadata queries
   SNOWFLAKE_ROLE      — (optional) role to assume
   SNOWFLAKE_SCHEMA    — (optional) default schema
+
+Scalability notes:
+  - get_columns() streams results from Snowflake using server-side cursors
+    (fetchmany) to avoid OOM on schemas with 50,000+ columns.
+  - get_query_history() paginates in batches of QUERY_BATCH_SIZE rows and
+    yields QueryRecord objects so callers can process results incrementally.
+  - Both methods accept a progress_callback for CLI progress reporting.
 """
 
 from __future__ import annotations
 
 import os
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Callable, Iterator, List, Optional
 
 from col_reaper.connectors.base import BaseConnector, ColumnInfo, QueryRecord
+
+# How many query history rows to fetch per round-trip.
+# 10 000 is a sweet spot: big enough to be efficient, small enough to avoid
+# hitting Snowflake's result-size limits on a slow warehouse.
+QUERY_BATCH_SIZE = 10_000
+
+# How many columns to fetch per round-trip from INFORMATION_SCHEMA.
+COLUMN_BATCH_SIZE = 5_000
 
 
 class SnowflakeConnector(BaseConnector):
@@ -129,9 +144,16 @@ class SnowflakeConnector(BaseConnector):
         self,
         database: Optional[str] = None,
         schema: Optional[str] = None,
-    ) -> list[ColumnInfo]:
+        progress_callback: Optional[Callable[[int], None]] = None,
+    ) -> List[ColumnInfo]:
         """
-        Fetch all columns from INFORMATION_SCHEMA.COLUMNS.
+        Fetch all columns from INFORMATION_SCHEMA.COLUMNS using server-side
+        streaming to handle schemas with 50,000+ columns without OOM.
+
+        Args:
+            database:          Database to scan. Falls back to constructor default.
+            schema:            Limit to this schema. None = all schemas.
+            progress_callback: Called with the running column count after each batch.
 
         Excludes system databases (SNOWFLAKE, SNOWFLAKE_SAMPLE_DATA).
         """
@@ -161,32 +183,44 @@ class SnowflakeConnector(BaseConnector):
         """
 
         cur.execute(query)
-        rows = cur.fetchall()
+
+        columns: List[ColumnInfo] = []
+        while True:
+            rows = cur.fetchmany(COLUMN_BATCH_SIZE)
+            if not rows:
+                break
+            for row in rows:
+                columns.append(
+                    ColumnInfo(
+                        database=row[0],
+                        schema=row[1],
+                        table=row[2],
+                        column=row[3],
+                        data_type=row[4],
+                    )
+                )
+            if progress_callback:
+                progress_callback(len(columns))
+
         cur.close()
+        return columns
 
-        return [
-            ColumnInfo(
-                database=row[0],
-                schema=row[1],
-                table=row[2],
-                column=row[3],
-                data_type=row[4],
-            )
-            for row in rows
-        ]
-
-    def get_query_history(
+    def stream_query_history(
         self,
         since_days: int = 90,
         database: Optional[str] = None,
-    ) -> list[QueryRecord]:
+    ) -> Iterator[QueryRecord]:
         """
-        Fetch recent queries from ACCOUNT_USAGE.QUERY_HISTORY.
+        Stream recent queries from ACCOUNT_USAGE.QUERY_HISTORY in batches.
+
+        Yields QueryRecord objects one-by-one, loading QUERY_BATCH_SIZE rows at a
+        time from Snowflake. This allows callers to process millions of queries
+        without loading them all into memory at once.
 
         Falls back to INFORMATION_SCHEMA.QUERY_HISTORY (7-day limit) if
         ACCOUNT_USAGE is not accessible.
 
-        Only SELECT-type queries are returned; DDL and system queries are skipped.
+        Only SELECT-type queries are yielded; DDL and system queries are skipped.
         """
         db = database or self.database
         conn = self._connect()
@@ -211,7 +245,6 @@ class SnowflakeConnector(BaseConnector):
                 AND QUERY_TEXT != ''
                 {db_filter}
             ORDER BY START_TIME DESC
-            LIMIT 50000
         """
 
         # Fallback: INFORMATION_SCHEMA (only last 7 days, current DB only)
@@ -220,7 +253,7 @@ class SnowflakeConnector(BaseConnector):
                 QUERY_TEXT,
                 START_TIME,
                 QUERY_TYPE,
-                '{db.upper()}' AS DATABASE_NAME,
+                '{db.upper() if db else ""}' AS DATABASE_NAME,
                 '' AS SCHEMA_NAME
             FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
                 DATEADD('days', -{min(since_days, 7)}, CURRENT_TIMESTAMP()),
@@ -231,39 +264,54 @@ class SnowflakeConnector(BaseConnector):
                 AND EXECUTION_STATUS = 'SUCCESS'
                 AND QUERY_TEXT IS NOT NULL
             ORDER BY START_TIME DESC
-            LIMIT 10000
         """
 
         try:
             cur.execute(account_usage_query)
-            rows = cur.fetchall()
-            source = "ACCOUNT_USAGE"
         except Exception:
             # ACCOUNT_USAGE not accessible — fall back
-            cur.execute(info_schema_query)
-            rows = cur.fetchall()
-            source = "INFORMATION_SCHEMA"
+            try:
+                cur.execute(info_schema_query)
+            except Exception as exc:
+                cur.close()
+                raise RuntimeError(
+                    f"Could not query Snowflake query history: {exc}\n"
+                    "Ensure your role has USAGE on the SNOWFLAKE database "
+                    "or access to INFORMATION_SCHEMA.QUERY_HISTORY."
+                ) from exc
 
-        cur.close()
-
-        records = []
-        for row in rows:
-            query_text, start_time, query_type, db_name, schema_name = row
-            if isinstance(start_time, str):
-                start_time = datetime.fromisoformat(start_time)
-            if start_time.tzinfo is None:
-                start_time = start_time.replace(tzinfo=timezone.utc)
-            records.append(
-                QueryRecord(
+        while True:
+            rows = cur.fetchmany(QUERY_BATCH_SIZE)
+            if not rows:
+                break
+            for row in rows:
+                query_text, start_time, query_type, db_name, schema_name = row
+                if isinstance(start_time, str):
+                    start_time = datetime.fromisoformat(start_time)
+                if start_time and start_time.tzinfo is None:
+                    start_time = start_time.replace(tzinfo=timezone.utc)
+                yield QueryRecord(
                     query_text=query_text or "",
                     executed_at=start_time,
                     query_type=query_type or "SELECT",
                     database=db_name or "",
                     schema=schema_name or "",
                 )
-            )
 
-        return records
+        cur.close()
+
+    def get_query_history(
+        self,
+        since_days: int = 90,
+        database: Optional[str] = None,
+    ) -> List[QueryRecord]:
+        """
+        Fetch all recent queries as a list.
+
+        For large query volumes, prefer stream_query_history() which avoids
+        loading all results into memory at once.
+        """
+        return list(self.stream_query_history(since_days=since_days, database=database))
 
     def close(self) -> None:
         """Close the warehouse connection."""

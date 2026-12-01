@@ -3,6 +3,7 @@ col-reaper CLI
 
 Commands:
   col-reaper scan    — scan a warehouse for dead columns
+  col-reaper demo    — run a demo scan on synthetic data (no credentials needed)
   col-reaper version — print the version
 """
 
@@ -17,7 +18,7 @@ from col_reaper import __version__
 
 
 WAREHOUSES = ["snowflake", "bigquery"]
-FORMATS = ["terminal", "json", "markdown", "sql"]
+FORMATS = ["terminal", "json", "markdown", "sql", "html"]
 
 
 def _build_snowflake_connector(
@@ -67,10 +68,12 @@ def main():
     Dead columns are schema columns that nobody has queried recently.
     Dropping them reduces costs, speeds up scans, and cleans up your schema.
 
-    Quick start:
+    \b
+    Quick start (no credentials needed):
+      col-reaper demo
 
     \b
-      # Snowflake
+    Snowflake:
       export SNOWFLAKE_ACCOUNT=xy12345.us-east-1
       export SNOWFLAKE_USER=myuser
       export SNOWFLAKE_PASSWORD=mypassword
@@ -79,7 +82,7 @@ def main():
       col-reaper scan --warehouse snowflake --days 90
 
     \b
-      # BigQuery
+    BigQuery:
       export GOOGLE_CLOUD_PROJECT=my-gcp-project
       col-reaper scan --warehouse bigquery --days 90
     """
@@ -145,6 +148,15 @@ def main():
     default=False,
     help="Exit with code 1 if any dead columns are found (useful in CI).",
 )
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    default=False,
+    help=(
+        "Report dead columns but do NOT generate DROP statements. "
+        "Outputs deprecation COMMENTs instead — safe for review before action."
+    ),
+)
 # Snowflake-specific options
 @click.option("--sf-account", default=None, envvar="SNOWFLAKE_ACCOUNT", hidden=True)
 @click.option("--sf-user", default=None, envvar="SNOWFLAKE_USER", hidden=True)
@@ -166,6 +178,7 @@ def scan(
     exclude_tables,
     exclude_schemas,
     fail_on_found,
+    dry_run,
     sf_account,
     sf_user,
     sf_password,
@@ -184,9 +197,17 @@ def scan(
       col-reaper scan --warehouse bigquery --days 60 --format json
       col-reaper scan --warehouse snowflake --format sql --output cleanup.sql
       col-reaper scan --warehouse snowflake --exclude-schema STAGING --fail-on-found
+      col-reaper scan --warehouse snowflake --dry-run --format sql
     """
     from col_reaper.analyzer import find_dead_columns
     from col_reaper.reporter import render
+
+    if dry_run:
+        click.echo(
+            "⚠️   DRY RUN — no DROP statements will be generated. "
+            "Review the report before taking any action.",
+            err=True,
+        )
 
     # ── build connector ──────────────────────────────────────────────────────
     try:
@@ -260,14 +281,59 @@ def scan(
     # ── render output ─────────────────────────────────────────────────────────
     if output:
         with open(output, "w", encoding="utf-8") as f:
-            render(dead, days, warehouse, fmt=fmt, out=f)
+            render(dead, days, warehouse, fmt=fmt, out=f, dry_run=dry_run)
         click.echo(f"📄  Report written to {output}", err=True)
     else:
-        render(dead, days, warehouse, fmt=fmt)
+        render(dead, days, warehouse, fmt=fmt, dry_run=dry_run)
 
     # ── CI exit code ──────────────────────────────────────────────────────────
     if fail_on_found and dead:
         sys.exit(1)
+
+
+@main.command()
+@click.option(
+    "--format", "-f", "fmt",
+    type=click.Choice(FORMATS, case_sensitive=False),
+    default="terminal",
+    show_default=True,
+    help="Output format.",
+)
+@click.option(
+    "--output", "-o",
+    default=None,
+    help="Write output to this file instead of stdout.",
+)
+def demo(fmt, output):
+    """
+    Run col-reaper on synthetic sample data — no warehouse credentials needed.
+
+    This is the fastest way to understand what col-reaper does. It simulates
+    scanning a small e-commerce database with realistic dead columns.
+
+    \b
+    Examples:
+      col-reaper demo
+      col-reaper demo --format json
+      col-reaper demo --format html --output demo_report.html
+      col-reaper demo --format sql
+    """
+    from col_reaper.demo import run_demo
+    from col_reaper.reporter import render
+
+    click.echo("🎭  Running col-reaper demo on synthetic data…", err=True)
+    dead, total_columns = run_demo()
+    click.echo(
+        f"✓   Demo complete. {len(dead):,} dead column(s) found out of {total_columns:,} total.",
+        err=True,
+    )
+
+    if output:
+        with open(output, "w", encoding="utf-8") as f:
+            render(dead, 90, "demo (synthetic)", fmt=fmt, out=f, dry_run=False)
+        click.echo(f"📄  Demo report written to {output}", err=True)
+    else:
+        render(dead, 90, "demo (synthetic)", fmt=fmt, dry_run=False)
 
 
 @main.command()
