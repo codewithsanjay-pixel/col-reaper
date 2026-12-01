@@ -1,0 +1,98 @@
+# col-reaper weekly dead-column scan
+#
+# Copy this file to .github/workflows/col-reaper.yml in your data repo
+# and add the secrets listed below to your repository.
+#
+# This workflow:
+#   1. Runs every Monday at 9 AM UTC (or on-demand)
+#   2. Scans your Snowflake warehouse for dead columns
+#   3. Uploads an HTML report as a build artifact (viewable from Actions tab)
+#   4. Optionally posts a summary to Slack
+#
+# REQUIRED SECRETS (Settings → Secrets and Variables → Actions):
+#   SNOWFLAKE_ACCOUNT   — e.g. xy12345.us-east-1
+#   SNOWFLAKE_USER      — service account username
+#   SNOWFLAKE_PASSWORD  — service account password
+#   SNOWFLAKE_DATABASE  — database to scan
+#   SNOWFLAKE_WAREHOUSE — virtual warehouse to use
+#   SNOWFLAKE_ROLE      — role with ACCOUNT_USAGE access (COL_REAPER_ROLE)
+#
+# OPTIONAL SECRETS:
+#   SLACK_WEBHOOK_URL   — incoming webhook to post results to Slack
+
+name: col-reaper weekly scan
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"   # Every Monday at 09:00 UTC
+  workflow_dispatch:        # Also runnable manually from Actions tab
+
+jobs:
+  dead-column-scan:
+    name: Scan for dead columns
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install col-reaper
+        run: pip install "col-reaper[snowflake]"
+
+      - name: Run dead-column scan (terminal preview)
+        env:
+          SNOWFLAKE_ACCOUNT:   ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          SNOWFLAKE_USER:      ${{ secrets.SNOWFLAKE_USER }}
+          SNOWFLAKE_PASSWORD:  ${{ secrets.SNOWFLAKE_PASSWORD }}
+          SNOWFLAKE_DATABASE:  ${{ secrets.SNOWFLAKE_DATABASE }}
+          SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE }}
+          SNOWFLAKE_ROLE:      ${{ secrets.SNOWFLAKE_ROLE }}
+        run: |
+          col-reaper scan \
+            --warehouse snowflake \
+            --days 90 \
+            --min-confidence medium \
+            --format summary
+
+      - name: Generate HTML report
+        env:
+          SNOWFLAKE_ACCOUNT:   ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          SNOWFLAKE_USER:      ${{ secrets.SNOWFLAKE_USER }}
+          SNOWFLAKE_PASSWORD:  ${{ secrets.SNOWFLAKE_PASSWORD }}
+          SNOWFLAKE_DATABASE:  ${{ secrets.SNOWFLAKE_DATABASE }}
+          SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE }}
+          SNOWFLAKE_ROLE:      ${{ secrets.SNOWFLAKE_ROLE }}
+        run: |
+          col-reaper scan \
+            --warehouse snowflake \
+            --days 90 \
+            --min-confidence medium \
+            --format html \
+            --output dead-columns-report.html
+
+      - name: Upload HTML report
+        uses: actions/upload-artifact@v4
+        with:
+          name: dead-columns-report-${{ github.run_id }}
+          path: dead-columns-report.html
+          retention-days: 30
+
+      # Optional: post summary to Slack
+      # Uncomment and add SLACK_WEBHOOK_URL secret to enable
+      #
+      # - name: Post to Slack
+      #   if: always()
+      #   env:
+      #     SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      #   run: |
+      #     DEAD_COUNT=$(col-reaper scan --warehouse snowflake --days 90 --format json \
+      #       | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['summary']['dead_columns'])")
+      #     curl -s -X POST "$SLACK_WEBHOOK_URL" \
+      #       -H 'Content-type: application/json' \
+      #       --data "{\"text\":\"⚰ col-reaper weekly scan: *${DEAD_COUNT} dead columns* found. <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View report>\"}"

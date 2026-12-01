@@ -4,17 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "col-reaper"
-version = "0.1.0"
-description = "Find dead columns in your data warehouse — columns nobody has queried in days"
+version = "0.3.0"
+description = "Schema management platform for data warehouses — dead columns, dead tables, compliance analysis, dbt integration, wide-table detection, and data debt scoring"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"
 authors = [
-    { name = "Sanjay Kandimalla", email = "sanjay99llxx@users.noreply.github.com" },
+    { name = "Sanjay Kandimalla", email = "codewithsanjay-pixel@users.noreply.github.com" },
 ]
-keywords = ["data-engineering", "snowflake", "bigquery", "dead-columns", "data-warehouse", "schema"]
+keywords = ["data-engineering", "snowflake", "bigquery", "dead-columns", "data-warehouse", "schema", "dbt", "compliance", "gdpr", "hipaa", "schema-management", "data-debt"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: Information Technology",
     "License :: OSI Approved :: MIT License",

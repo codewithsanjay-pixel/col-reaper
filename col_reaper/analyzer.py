@@ -180,6 +180,7 @@ def find_dead_columns(
     exclude_tables: list[str] | None = None,
     exclude_schemas: list[str] | None = None,
     min_confidence: str = "low",
+    ignore_entries: set[str] | None = None,
 ) -> list[DeadColumn]:
     """
     Identify dead columns given a column list and query history.
@@ -210,6 +211,7 @@ def find_dead_columns(
     exclude_columns = [c.lower() for c in (exclude_columns or [])]
     exclude_tables = [t.lower() for t in (exclude_tables or [])]
     exclude_schemas = [s.lower() for s in (exclude_schemas or [])]
+    ignore_set = {e.lower() for e in (ignore_entries or set())}
 
     # ── Deduplicate queries by text ───────────────────────────────────────────
     # Map: query_text → list of execution timestamps
@@ -226,23 +228,27 @@ def find_dead_columns(
     star_select_count = sum(1 for text in text_to_times if _has_star_select(text))
 
     # ── Build the reference set (single pass, deduplicated) ───────────────────
-    # Also track: (table_norm, col_norm) → latest datetime for last-seen.
+    # Also track: (table_norm, col_norm) → latest datetime for last-seen,
+    # and (table_norm, col_norm) → total execution count across all occurrences.
     all_references: set[tuple[str, ...]] = set()
     # last_seen_map: (table_lower, col_lower) → latest execution datetime
     last_seen_map: dict[tuple[str, str], datetime] = {}
+    # query_count_map: (table_lower, col_lower) → total query executions referencing it
+    query_count_map: dict[tuple[str, str], int] = defaultdict(int)
 
     for text, times in text_to_times.items():
         refs = _extract_column_references(text)
         all_references.update(refs)
 
-        # Update last-seen for any (table, col) reference in this query
         latest_time = max(times)
+        execution_count = len(times)  # how many times this exact query ran
         for ref in refs:
             if len(ref) >= 2:
                 key = (ref[-2], ref[-1])  # (table_lower, col_lower)
                 existing = last_seen_map.get(key)
                 if existing is None or latest_time > existing:
                     last_seen_map[key] = latest_time
+                query_count_map[key] += execution_count
 
     # ── Find dead columns ─────────────────────────────────────────────────────
     now = datetime.now(tz=timezone.utc)
@@ -260,6 +266,20 @@ def find_dead_columns(
         col_name_lower = _normalize(col.column)
         if any(pat in col_name_lower for pat in exclude_columns):
             continue
+
+        # Check ignore file entries: "schema.table.column" or "table.column" or "column"
+        if ignore_set:
+            col_key_full = (
+                f"{_normalize(col.schema)}.{_normalize(col.table)}.{_normalize(col.column)}"
+            )
+            col_key_tbl = f"{_normalize(col.table)}.{_normalize(col.column)}"
+            col_key_bare = _normalize(col.column)
+            if (
+                col_key_full in ignore_set
+                or col_key_tbl in ignore_set
+                or col_key_bare in ignore_set
+            ):
+                continue
 
         if _column_is_referenced(col, all_references):
             continue
@@ -308,6 +328,10 @@ def find_dead_columns(
             delta = now - last
             days_since = delta.days
 
+        # query_count_in_window: how many times this column was queried in the window.
+        # For dead columns this is 0 by definition (they were NOT referenced).
+        # We store it for columns that were referenced but we're keeping here as 0 —
+        # this field tells downstream tools "confirmed zero references in window".
         dead.append(
             DeadColumn(
                 column=col,

@@ -7,6 +7,7 @@ Supported formats:
   - markdown           — GitHub/Slack-friendly table
   - sql                — ready-to-run ALTER TABLE DROP COLUMN statements
   - html               — self-contained HTML report (shareable, no deps)
+  - summary            — table-level rollup: which tables have the most dead columns
 
 dry_run mode:
   When dry_run=True, SQL output uses COMMENTs instead of DROP COLUMN statements.
@@ -520,6 +521,74 @@ function sortTable(col) {{
 
 
 # ---------------------------------------------------------------------------
+# Summary formatter — table-level rollup
+# ---------------------------------------------------------------------------
+
+
+def print_summary(
+    dead_columns: list[DeadColumn],
+    since_days: int,
+    warehouse: str,
+    out: TextIO,
+    dry_run: bool = False,
+) -> None:
+    """
+    Print a table-level summary: which tables have the most dead columns.
+
+    This is the first thing a data lead wants to see before diving into
+    individual columns. It answers: "where is the most schema debt?"
+    """
+    from collections import defaultdict
+
+    from rich.console import Console
+    from rich.table import Table as RichTable
+
+    console = Console(file=out)
+
+    if not dead_columns:
+        console.print("[green]✓  No dead columns found — schema is clean![/green]")
+        return
+
+    # Roll up: table_full_name → {count, schemas, columns}
+    table_stats: dict[str, dict] = defaultdict(
+        lambda: {"count": 0, "schema": "", "table": "", "columns": []}
+    )
+    for dc in dead_columns:
+        key = dc.column.table_full_name
+        table_stats[key]["count"] += 1
+        table_stats[key]["schema"] = dc.column.schema
+        table_stats[key]["table"] = dc.column.table
+        table_stats[key]["columns"].append(dc.column.column)
+
+    # Sort by dead column count descending
+    rows = sorted(table_stats.values(), key=lambda x: x["count"], reverse=True)
+
+    console.print(
+        f"\n[bold]⚰  col-reaper  |  {warehouse}  |  Table Summary  |  {len(dead_columns)} dead columns across {len(rows)} tables[/bold]\n"
+    )
+
+    tbl = RichTable(show_header=True, header_style="bold cyan", box=None, pad_edge=False)
+    tbl.add_column("Schema", style="dim")
+    tbl.add_column("Table", style="bold")
+    tbl.add_column("Dead Cols", justify="right", style="red")
+    tbl.add_column("Top Dead Columns (preview)", style="dim")
+
+    for row in rows:
+        preview = ", ".join(row["columns"][:5])
+        if len(row["columns"]) > 5:
+            preview += f" … +{len(row['columns']) - 5} more"
+        tbl.add_row(
+            row["schema"],
+            row["table"],
+            str(row["count"]),
+            preview,
+        )
+
+    console.print(tbl)
+    console.print("\n[dim]Tip: run with --format terminal to see all individual columns[/dim]")
+
+
+# ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
 
@@ -529,6 +598,7 @@ FORMATTERS = {
     "markdown": print_markdown,
     "sql": print_sql,
     "html": print_html,
+    "summary": print_summary,
 }
 
 
