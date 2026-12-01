@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 
 from col_reaper.pii import PIICategory, PIISignal, detect_pii, pii_emoji
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 
 from col_reaper.connectors.base import QueryRecord
 from col_reaper.dead_tables import DeadTable, find_dead_tables, format_dead_tables_terminal

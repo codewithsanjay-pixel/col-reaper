@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from datetime import datetime
 
-import pytest
 
 from col_reaper.connectors.base import ColumnInfo, DeadColumn, QueryRecord
 from col_reaper.wide_tables import WideTableAnalysis, find_wide_tables, format_wide_tables_terminal

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from datetime import datetime
 
-import pytest
 
 from col_reaper.connectors.base import QueryRecord
 from col_reaper.lineage import (
