@@ -51,13 +51,10 @@ jobs:
         run: pip install ruff
 
       - name: Lint
-        run: ruff check col_reaper/ tests/ --fix
+        run: ruff check col_reaper/ tests/
 
-      - name: Format
-        run: ruff format col_reaper/ tests/
-
-      - name: Check for uncommitted lint/format changes
-        run: git diff --exit-code
+      - name: Format check
+        run: ruff format col_reaper/ tests/ --check
 
   release:
     name: Build & publish release
