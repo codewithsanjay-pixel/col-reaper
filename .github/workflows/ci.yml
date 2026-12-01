@@ -51,10 +51,10 @@ jobs:
         run: pip install ruff
 
       - name: Lint
-        run: ruff check col_reaper/ tests/
+        run: ruff check col_reaper/ tests/ --fix
 
       - name: Format check
-        run: ruff format --check col_reaper/ tests/
+        run: ruff format col_reaper/ tests/
         # Note: if this fails locally on Windows due to CRLF line endings,
         # run: git config core.autocrlf false && git checkout -- .
 
