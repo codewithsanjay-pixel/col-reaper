@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import abc
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
 
 
 @dataclass
@@ -45,18 +44,15 @@ class DeadColumn:
     """Represents a column confirmed to be unused within the lookback window."""
 
     column: ColumnInfo
-    last_seen: Optional[datetime] = None
-    days_since_last_use: Optional[int] = None
+    last_seen: datetime | None = None
+    days_since_last_use: int | None = None
     query_count_in_window: int = 0
     confidence: str = "high"  # high | medium | low
 
     @property
     def drop_statement(self) -> str:
         """Generate the ALTER TABLE statement to drop this column."""
-        return (
-            f"ALTER TABLE {self.column.table_full_name} "
-            f"DROP COLUMN {self.column.column};"
-        )
+        return f"ALTER TABLE {self.column.table_full_name} DROP COLUMN {self.column.column};"
 
 
 class BaseConnector(abc.ABC):
@@ -71,8 +67,8 @@ class BaseConnector(abc.ABC):
     @abc.abstractmethod
     def get_columns(
         self,
-        database: Optional[str] = None,
-        schema: Optional[str] = None,
+        database: str | None = None,
+        schema: str | None = None,
     ) -> list[ColumnInfo]:
         """
         Fetch all columns from the warehouse information schema.
@@ -89,7 +85,7 @@ class BaseConnector(abc.ABC):
     def get_query_history(
         self,
         since_days: int = 90,
-        database: Optional[str] = None,
+        database: str | None = None,
     ) -> list[QueryRecord]:
         """
         Fetch recent SELECT queries from warehouse query history.

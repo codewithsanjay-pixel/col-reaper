@@ -4,28 +4,35 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-import pytest
-
-from col_reaper.analyzer import find_dead_columns, _extract_column_references, _column_is_referenced
+from col_reaper.analyzer import _column_is_referenced, _extract_column_references, find_dead_columns
 from col_reaper.connectors.base import ColumnInfo, QueryRecord
-
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
-def make_column(table: str, column: str, schema: str = "PUBLIC", database: str = "ANALYTICS", data_type: str = "VARCHAR") -> ColumnInfo:
-    return ColumnInfo(database=database, schema=schema, table=table, column=column, data_type=data_type)
+
+def make_column(
+    table: str,
+    column: str,
+    schema: str = "PUBLIC",
+    database: str = "ANALYTICS",
+    data_type: str = "VARCHAR",
+) -> ColumnInfo:
+    return ColumnInfo(
+        database=database, schema=schema, table=table, column=column, data_type=data_type
+    )
 
 
 def make_query(sql: str, days_ago: int = 1) -> QueryRecord:
     from datetime import timedelta
+
     executed = datetime.now(tz=timezone.utc) - timedelta(days=days_ago)
     return QueryRecord(query_text=sql, executed_at=executed)
 
 
 # ── _extract_column_references ────────────────────────────────────────────────
 
-class TestExtractColumnReferences:
 
+class TestExtractColumnReferences:
     def test_simple_select(self):
         refs = _extract_column_references("SELECT user_id, email FROM users")
         col_names = {r[-1] for r in refs}
@@ -63,9 +70,7 @@ class TestExtractColumnReferences:
         assert isinstance(refs, set)
 
     def test_where_clause_columns_included(self):
-        refs = _extract_column_references(
-            "SELECT name FROM products WHERE legacy_flag = 1"
-        )
+        refs = _extract_column_references("SELECT name FROM products WHERE legacy_flag = 1")
         col_names = {r[-1] for r in refs}
         assert "legacy_flag" in col_names or "name" in col_names
 
@@ -83,8 +88,8 @@ class TestExtractColumnReferences:
 
 # ── _column_is_referenced ─────────────────────────────────────────────────────
 
-class TestColumnIsReferenced:
 
+class TestColumnIsReferenced:
     def test_bare_name_match(self):
         col = make_column("orders", "order_id")
         refs = {("order_id",)}
@@ -113,8 +118,8 @@ class TestColumnIsReferenced:
 
 # ── find_dead_columns ─────────────────────────────────────────────────────────
 
-class TestFindDeadColumns:
 
+class TestFindDeadColumns:
     def test_no_dead_columns(self):
         columns = [
             make_column("orders", "order_id"),

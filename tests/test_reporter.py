@@ -7,7 +7,7 @@ import json
 from datetime import datetime, timezone
 
 from col_reaper.connectors.base import ColumnInfo, DeadColumn
-from col_reaper.reporter import render, print_json, print_markdown, print_sql, print_html
+from col_reaper.reporter import print_html, print_json, print_markdown, print_sql, render
 
 
 def _make_dead(table: str, column: str, schema: str = "PUBLIC") -> DeadColumn:
@@ -28,7 +28,6 @@ def _make_dead(table: str, column: str, schema: str = "PUBLIC") -> DeadColumn:
 
 
 class TestJsonReporter:
-
     def test_structure(self):
         dead = [_make_dead("orders", "legacy_code")]
         out = io.StringIO()
@@ -58,7 +57,6 @@ class TestJsonReporter:
 
 
 class TestMarkdownReporter:
-
     def test_contains_table_header(self):
         dead = [_make_dead("orders", "legacy_code")]
         out = io.StringIO()
@@ -83,7 +81,6 @@ class TestMarkdownReporter:
 
 
 class TestSqlReporter:
-
     def test_contains_alter_table(self):
         dead = [_make_dead("orders", "legacy_col")]
         out = io.StringIO()
@@ -121,7 +118,6 @@ class TestSqlReporter:
 
 
 class TestDryRunMode:
-
     def test_sql_dry_run_has_no_drop(self):
         dead = [_make_dead("orders", "legacy_col")]
         out = io.StringIO()
@@ -154,7 +150,6 @@ class TestDryRunMode:
 
 
 class TestHtmlReporter:
-
     def test_html_contains_doctype(self):
         dead = [_make_dead("orders", "old_col")]
         out = io.StringIO()
@@ -191,25 +186,26 @@ class TestHtmlReporter:
 
 
 class TestDemoModule:
-
     def test_demo_returns_dead_columns_and_count(self):
         from col_reaper.demo import run_demo
+
         dead, total = run_demo()
-        assert total == 68   # fixed synthetic schema
+        assert total == 68  # fixed synthetic schema
         assert len(dead) > 0  # some dead columns expected
         assert all(hasattr(d, "column") for d in dead)
 
     def test_demo_confidence_scores_set(self):
         from col_reaper.demo import run_demo
+
         dead, _ = run_demo()
         for d in dead:
             assert d.confidence in ("high", "medium", "low")
 
 
 class TestRenderDispatch:
-
     def test_unknown_format_raises(self):
         import pytest
+
         with pytest.raises(ValueError, match="Unknown format"):
             render([], since_days=90, warehouse="snowflake", fmt="xlsx")
 
