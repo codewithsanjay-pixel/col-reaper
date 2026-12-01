@@ -1,0 +1,10 @@
+# Force LF line endings for all text files so ruff format passes on CI
+# regardless of whether contributors are on Windows or Unix.
+* text=auto eol=lf
+
+# Binary files — no line-ending conversion
+*.png binary
+*.jpg binary
+*.gz  binary
+*.zip binary
+*.whl binary

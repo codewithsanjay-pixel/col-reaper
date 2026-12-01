@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
 
@@ -13,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12"]
+        python-version: ["3.10", "3.11", "3.12"]
         os: [ubuntu-latest, macos-latest]
 
     steps:
@@ -41,12 +42,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install ruff
-      - run: ruff check col_reaper/ tests/
-      - run: ruff format --check col_reaper/ tests/
+
+      - name: Install ruff
+        run: pip install ruff
+
+      - name: Lint
+        run: ruff check col_reaper/ tests/
+
+      - name: Format check
+        run: ruff format --check col_reaper/ tests/
+        # Note: if this fails locally on Windows due to CRLF line endings,
+        # run: git config core.autocrlf false && git checkout -- .
 
   release:
     name: Build & publish release
@@ -78,9 +88,6 @@ jobs:
 
       - name: Upload to PyPI (trusted publishing)
         uses: pypa/gh-action-pypi-publish@release/v1
-        # No API token needed — uses OIDC trusted publishing.
-        # Configure your PyPI project to trust
-        # codewithsanjay-pixel/col-reaper on the "release" workflow.
 
       - name: Upload release assets to GitHub
         uses: softprops/action-gh-release@v2
