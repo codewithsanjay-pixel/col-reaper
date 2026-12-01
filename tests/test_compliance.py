@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 
-
 from col_reaper.compliance import (
     ComplianceFinding,
     ComplianceFramework,
@@ -16,11 +15,14 @@ from col_reaper.connectors.base import ColumnInfo, DeadColumn
 
 
 def _make_dead(table: str, column: str, data_type: str = "varchar") -> DeadColumn:
-    col = ColumnInfo(database="DB", schema="ANALYTICS", table=table, column=column, data_type=data_type)
+    col = ColumnInfo(
+        database="DB", schema="ANALYTICS", table=table, column=column, data_type=data_type
+    )
     return DeadColumn(column=col, last_seen=None, days_since_last_use=200, query_count_in_window=0)
 
 
 # ── Basic output shape ────────────────────────────────────────────────────────
+
 
 def test_returns_compliance_report():
     result = analyze_compliance([_make_dead("T", "email")], 90, "snowflake")
@@ -36,6 +38,7 @@ def test_empty_dead_columns():
 
 # ── PII column detection ──────────────────────────────────────────────────────
 
+
 def test_pii_count_includes_email():
     result = analyze_compliance([_make_dead("T", "email")], 90, "snowflake")
     assert result.pii_columns >= 1
@@ -48,6 +51,7 @@ def test_non_pii_no_finding():
 
 
 # ── Framework coverage ────────────────────────────────────────────────────────
+
 
 def test_email_triggers_gdpr():
     result = analyze_compliance([_make_dead("T", "email")], 90, "snowflake")
@@ -83,6 +87,7 @@ def test_fingerprint_triggers_gdpr_art9():
 
 # ── Priority levels ───────────────────────────────────────────────────────────
 
+
 def test_medical_data_critical():
     result = analyze_compliance([_make_dead("T", "diagnosis_code")], 90, "snowflake")
     assert any(f.compliance_priority == "critical" for f in result.compliance_findings)
@@ -105,6 +110,7 @@ def test_demographic_medium_priority():
 
 # ── Required actions ──────────────────────────────────────────────────────────
 
+
 def test_critical_finding_has_dpo_action():
     result = analyze_compliance([_make_dead("T", "medical_record_id")], 90, "snowflake")
     for f in result.compliance_findings:
@@ -121,10 +127,15 @@ def test_required_actions_non_empty():
 
 # ── Drop blocker property ─────────────────────────────────────────────────────
 
+
 def test_drop_blocker_true_for_critical():
     finding = ComplianceFinding(
-        database="DB", schema="S", table="T", column="col",
-        table_full_name="DB.S.T", data_type="varchar",
+        database="DB",
+        schema="S",
+        table="T",
+        column="col",
+        table_full_name="DB.S.T",
+        data_type="varchar",
         compliance_priority="critical",
     )
     assert finding.drop_blocker is True
@@ -132,8 +143,12 @@ def test_drop_blocker_true_for_critical():
 
 def test_drop_blocker_false_for_low():
     finding = ComplianceFinding(
-        database="DB", schema="S", table="T", column="col",
-        table_full_name="DB.S.T", data_type="varchar",
+        database="DB",
+        schema="S",
+        table="T",
+        column="col",
+        table_full_name="DB.S.T",
+        data_type="varchar",
         compliance_priority="low",
     )
     assert finding.drop_blocker is False
@@ -141,17 +156,19 @@ def test_drop_blocker_false_for_low():
 
 # ── Safe to drop count ────────────────────────────────────────────────────────
 
+
 def test_safe_to_drop_count():
     dead = [
-        _make_dead("T", "email"),        # PII → not safe
+        _make_dead("T", "email"),  # PII → not safe
         _make_dead("T", "order_count"),  # not PII → safe
-        _make_dead("T", "revenue"),      # not PII → safe
+        _make_dead("T", "revenue"),  # not PII → safe
     ]
     result = analyze_compliance(dead, 90, "snowflake")
     assert result.safe_to_drop == 2
 
 
 # ── JSON export ───────────────────────────────────────────────────────────────
+
 
 def test_to_json_valid_json():
     result = analyze_compliance([_make_dead("T", "email")], 90, "snowflake")
@@ -182,6 +199,7 @@ def test_to_json_findings_structure():
 
 # ── Framework filter ──────────────────────────────────────────────────────────
 
+
 def test_framework_filter():
     dead = [_make_dead("T", "email"), _make_dead("T", "medical_record_id")]
     # Filter to only HIPAA
@@ -194,12 +212,14 @@ def test_framework_filter():
 
 # ── Workflow steps ────────────────────────────────────────────────────────────
 
+
 def test_workflow_steps_present():
     result = analyze_compliance([_make_dead("T", "email")], 90, "snowflake")
     assert len(result.workflow_steps) >= 4
 
 
 # ── Findings by framework summary ────────────────────────────────────────────
+
 
 def test_findings_by_framework_non_zero():
     result = analyze_compliance([_make_dead("T", "email")], 90, "snowflake")
@@ -208,8 +228,11 @@ def test_findings_by_framework_non_zero():
 
 # ── Terminal format ───────────────────────────────────────────────────────────
 
+
 def test_format_compliance_terminal_string():
-    result = analyze_compliance([_make_dead("T", "email"), _make_dead("T", "order_count")], 90, "snowflake")
+    result = analyze_compliance(
+        [_make_dead("T", "email"), _make_dead("T", "order_count")], 90, "snowflake"
+    )
     output = format_compliance_terminal(result)
     assert isinstance(output, str)
     assert "Compliance" in output
@@ -222,6 +245,7 @@ def test_format_includes_critical_section_when_present():
 
 
 # ── Hypothetical future scenarios ─────────────────────────────────────────────
+
 
 def test_ssn_plus_medical_multiple_frameworks():
     """Future scenario: a table containing both SSN and medical data."""
@@ -252,6 +276,8 @@ def test_federal_contractor_scenario():
         _make_dead("FEDERAL_USERS", "email"),
         _make_dead("FEDERAL_USERS", "created_at"),
     ]
-    result = analyze_compliance(dead, 180, "snowflake", frameworks=[ComplianceFramework.FEDRAMP, ComplianceFramework.GDPR])
+    result = analyze_compliance(
+        dead, 180, "snowflake", frameworks=[ComplianceFramework.FEDRAMP, ComplianceFramework.GDPR]
+    )
     # SSN and email should still appear even if FedRAMP isn't directly listed for email
     assert result.pii_columns >= 2

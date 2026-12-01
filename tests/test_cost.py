@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from col_reaper.cost import CostEstimate, estimate_cost_savings, _bytes_per_row_for_type
 from col_reaper.connectors.base import ColumnInfo, DeadColumn
+from col_reaper.cost import CostEstimate, _bytes_per_row_for_type, estimate_cost_savings
 
 
 def _make_dead(table: str, column: str, data_type: str = "varchar") -> DeadColumn:
@@ -26,6 +26,7 @@ def _make_dead(table: str, column: str, data_type: str = "varchar") -> DeadColum
 
 # ── Empty input ───────────────────────────────────────────────────────────────
 
+
 def test_empty_dead_columns():
     result = estimate_cost_savings([])
     assert result.dead_column_count == 0
@@ -36,6 +37,7 @@ def test_empty_dead_columns():
 
 
 # ── Basic output shape ────────────────────────────────────────────────────────
+
 
 def test_returns_cost_estimate():
     dead = [_make_dead("ORDERS", "legacy_col")]
@@ -56,6 +58,7 @@ def test_table_count_unique():
 
 
 # ── Storage estimate ──────────────────────────────────────────────────────────
+
 
 def test_storage_estimate_positive():
     dead = [_make_dead("BIG_TABLE", "old_col", "text")]
@@ -95,6 +98,7 @@ def test_more_rows_costs_more():
 
 # ── Compute estimate ──────────────────────────────────────────────────────────
 
+
 def test_compute_none_without_credits():
     dead = [_make_dead("T", "col")]
     result = estimate_cost_savings(dead)
@@ -125,6 +129,7 @@ def test_compute_with_col_counts():
 
 # ── Total savings ─────────────────────────────────────────────────────────────
 
+
 def test_total_is_storage_plus_compute():
     dead = [_make_dead("T", "col")]
     result = estimate_cost_savings(dead, monthly_credits_estimate=500.0)
@@ -135,10 +140,13 @@ def test_total_is_storage_plus_compute():
 def test_annual_is_12x_monthly():
     dead = [_make_dead("T", "col")]
     result = estimate_cost_savings(dead, monthly_credits_estimate=500.0)
-    assert result.total_savings_usd_year == pytest.approx(result.total_savings_usd_month * 12, rel=0.001)
+    assert result.total_savings_usd_year == pytest.approx(
+        result.total_savings_usd_month * 12, rel=0.001
+    )
 
 
 # ── Assumptions list ──────────────────────────────────────────────────────────
+
 
 def test_assumptions_non_empty():
     dead = [_make_dead("T", "col")]
@@ -156,6 +164,7 @@ def test_default_row_count_assumption_noted():
 
 # ── __str__ representation ────────────────────────────────────────────────────
 
+
 def test_str_output_has_dead_count():
     dead = [_make_dead("T", "col")]
     result = estimate_cost_savings(dead)
@@ -171,6 +180,7 @@ def test_str_output_has_savings():
 
 
 # ── _bytes_per_row_for_type helper ────────────────────────────────────────────
+
 
 def test_varchar_bytes():
     assert _bytes_per_row_for_type("varchar") == 50

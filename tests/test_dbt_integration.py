@@ -14,15 +14,14 @@ Covers:
 from __future__ import annotations
 
 import json
-from datetime import datetime
 
 import pytest
 
 from col_reaper.connectors.base import ColumnInfo, DeadColumn
 from col_reaper.dbt_integration import DbtManifest
 
-
 # ─── Minimal manifest fixture ────────────────────────────────────────────────
+
 
 def _make_manifest(models: dict | None = None, sources: dict | None = None) -> str:
     """Create a minimal dbt manifest JSON string."""
@@ -64,7 +63,9 @@ def _make_model_node(
     }
 
 
-def _col(table: str, col: str, dtype: str = "VARCHAR", schema: str = "ANALYTICS", db: str = "DB") -> ColumnInfo:
+def _col(
+    table: str, col: str, dtype: str = "VARCHAR", schema: str = "ANALYTICS", db: str = "DB"
+) -> ColumnInfo:
     return ColumnInfo(database=db, schema=schema, table=table, column=col, data_type=dtype)
 
 
@@ -79,6 +80,7 @@ def _dead(col_info: ColumnInfo, days: int = 120) -> DeadColumn:
 
 
 # ─── DbtManifest.load_from_string ────────────────────────────────────────────
+
 
 class TestDbtManifestLoad:
     def test_load_empty_manifest(self):
@@ -138,6 +140,7 @@ class TestDbtManifestLoad:
 
 # ─── find_undocumented_columns ───────────────────────────────────────────────
 
+
 class TestFindUndocumentedColumns:
     def test_no_columns_documented_in_manifest_skips(self):
         """
@@ -146,9 +149,7 @@ class TestFindUndocumentedColumns:
         Only tables with at least one documented column are cross-referenced.
         """
         nodes = {
-            "model.project.orders": _make_model_node(
-                "model.project.orders", "orders", columns={}
-            )
+            "model.project.orders": _make_model_node("model.project.orders", "orders", columns={})
         }
         manifest_json = _make_manifest(models=nodes)
         m = DbtManifest.load_from_string(manifest_json)
@@ -213,9 +214,7 @@ class TestFindUndocumentedColumns:
         assert "total" in undoc_names
 
     def test_empty_warehouse_columns(self):
-        nodes = {
-            "model.project.orders": _make_model_node("model.project.orders", "orders")
-        }
+        nodes = {"model.project.orders": _make_model_node("model.project.orders", "orders")}
         manifest_json = _make_manifest(models=nodes)
         m = DbtManifest.load_from_string(manifest_json)
         undoc = m.find_undocumented_columns([])
@@ -223,6 +222,7 @@ class TestFindUndocumentedColumns:
 
 
 # ─── find_orphaned_models ────────────────────────────────────────────────────
+
 
 class TestFindOrphanedModels:
     def test_model_matches_dead_table(self):
@@ -271,15 +271,14 @@ class TestFindOrphanedModels:
         assert len(orphaned) == 0
 
     def test_no_dead_tables_no_orphans(self):
-        nodes = {
-            "model.project.orders": _make_model_node("model.project.orders", "orders")
-        }
+        nodes = {"model.project.orders": _make_model_node("model.project.orders", "orders")}
         manifest_json = _make_manifest(models=nodes)
         m = DbtManifest.load_from_string(manifest_json)
         assert m.find_orphaned_models([]) == []
 
 
 # ─── find_dead_columns_in_models ─────────────────────────────────────────────
+
 
 class TestFindDeadColumnsInModels:
     def test_dead_column_in_manifest(self):
@@ -319,15 +318,14 @@ class TestFindDeadColumnsInModels:
         assert len(result) == 0
 
     def test_empty_dead_columns(self):
-        nodes = {
-            "model.project.orders": _make_model_node("model.project.orders", "orders")
-        }
+        nodes = {"model.project.orders": _make_model_node("model.project.orders", "orders")}
         manifest_json = _make_manifest(models=nodes)
         m = DbtManifest.load_from_string(manifest_json)
         assert m.find_dead_columns_in_models([]) == []
 
 
 # ─── full_report ─────────────────────────────────────────────────────────────
+
 
 class TestFullReport:
     def test_full_report_empty(self):
@@ -368,8 +366,10 @@ class TestFullReport:
                 },
             ),
             "model.project.ghost_model": _make_model_node(
-                "model.project.ghost_model", "ghost_model",
-                schema="analytics", database="DB",
+                "model.project.ghost_model",
+                "ghost_model",
+                schema="analytics",
+                database="DB",
             ),
         }
         manifest_json = _make_manifest(models=nodes)
@@ -377,14 +377,19 @@ class TestFullReport:
 
         warehouse_cols = [
             _col("ORDERS", "ORDER_ID", schema="ANALYTICS", db="DB"),
-            _col("ORDERS", "CUSTOMER_ID", schema="ANALYTICS", db="DB"),   # undocumented
+            _col("ORDERS", "CUSTOMER_ID", schema="ANALYTICS", db="DB"),  # undocumented
             _col("ORDERS", "LEGACY_TOTAL", schema="ANALYTICS", db="DB"),
         ]
         dead_tables = [
             DeadTable(
-                database="DB", schema="ANALYTICS", table="GHOST_MODEL",
+                database="DB",
+                schema="ANALYTICS",
+                table="GHOST_MODEL",
                 table_full_name="DB.ANALYTICS.GHOST_MODEL",
-                select_count=0, write_count=3, is_write_only=True, confidence="medium",
+                select_count=0,
+                write_count=3,
+                is_write_only=True,
+                confidence="medium",
             )
         ]
         dead_cols = [_dead(_col("ORDERS", "LEGACY_TOTAL", schema="ANALYTICS", db="DB"))]
@@ -402,8 +407,10 @@ class TestFullReport:
         manifest_json = _make_manifest(
             models={
                 "model.project.orders": _make_model_node(
-                    "model.project.orders", "orders",
-                    schema="analytics", database="DB",
+                    "model.project.orders",
+                    "orders",
+                    schema="analytics",
+                    database="DB",
                     columns={"order_id": {"name": "order_id", "description": ""}},
                 )
             }

@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import pytest
-
 from col_reaper.connectors.base import ColumnInfo, DeadColumn, QueryRecord
 from col_reaper.impact import (
     ColumnImpact,
-    ImpactedQuery,
     analyze_column_impact,
     analyze_multiple_columns,
     format_impact_report,
@@ -15,16 +12,20 @@ from col_reaper.impact import (
 
 
 def _make_dead(table: str, column: str) -> DeadColumn:
-    col = ColumnInfo(database="DB", schema="ANALYTICS", table=table, column=column, data_type="varchar")
+    col = ColumnInfo(
+        database="DB", schema="ANALYTICS", table=table, column=column, data_type="varchar"
+    )
     return DeadColumn(column=col, last_seen=None, days_since_last_use=180, query_count_in_window=0)
 
 
 def _make_query(sql: str, ts: str = "2026-10-01T00:00:00") -> QueryRecord:
     from datetime import datetime
+
     return QueryRecord(query_text=sql, executed_at=datetime.fromisoformat(ts))
 
 
 # ── Truly dead column ─────────────────────────────────────────────────────────
+
 
 def test_truly_dead_no_impact():
     dead = _make_dead("ORDERS", "legacy_col")
@@ -41,6 +42,7 @@ def test_impact_returns_columnimpact():
 
 
 # ── Column with active references ──────────────────────────────────────────────
+
 
 def test_active_column_detected():
     dead = _make_dead("ORDERS", "user_id")
@@ -63,6 +65,7 @@ def test_impact_count_matches():
 
 # ── SELECT * risk ─────────────────────────────────────────────────────────────
 
+
 def test_star_select_risk_detected():
     dead = _make_dead("ORDERS", "legacy_col")
     queries = [_make_query("SELECT * FROM DB.ANALYTICS.ORDERS")]
@@ -83,6 +86,7 @@ def test_star_select_no_explicit_ref():
 
 # ── Risk level string ────────────────────────────────────────────────────────
 
+
 def test_risk_level_low_for_truly_dead():
     dead = _make_dead("ORDERS", "legacy_col")
     impact = analyze_column_impact(dead, [])
@@ -97,6 +101,7 @@ def test_risk_level_high_for_referenced():
 
 
 # ── Drop recommendation ────────────────────────────────────────────────────────
+
 
 def test_drop_recommendation_safe():
     dead = _make_dead("ORDERS", "legacy_col")
@@ -114,6 +119,7 @@ def test_drop_recommendation_do_not_drop():
 
 
 # ── Dark usage warnings ───────────────────────────────────────────────────────
+
 
 def test_dark_usage_warnings_always_present():
     dead = _make_dead("ORDERS", "legacy_col")
@@ -137,6 +143,7 @@ def test_lookback_warning_for_short_window():
 
 # ── analyze_multiple_columns ──────────────────────────────────────────────────
 
+
 def test_analyze_multiple_returns_list():
     dead = [_make_dead("ORDERS", "legacy_col"), _make_dead("USERS", "old_field")]
     result = analyze_multiple_columns(dead, [])
@@ -145,6 +152,7 @@ def test_analyze_multiple_returns_list():
 
 
 # ── format_impact_report ──────────────────────────────────────────────────────
+
 
 def test_format_impact_report_string():
     dead = [_make_dead("ORDERS", "legacy_col")]

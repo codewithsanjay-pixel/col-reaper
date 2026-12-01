@@ -52,6 +52,7 @@ def _q(sql: str) -> QueryRecord:
 
 # ─── DebtDimension ───────────────────────────────────────────────────────────
 
+
 class TestDebtDimension:
     def test_grade_a(self):
         d = DebtDimension("test", score=19.0, max_score=20.0)
@@ -80,6 +81,7 @@ class TestDebtDimension:
 
 # ─── score_schema: empty schema ──────────────────────────────────────────────
 
+
 class TestScoreSchemaEmpty:
     def test_empty_schema_returns_zero(self):
         result = score_schema("ANALYTICS", "DB", [], [], [], None)
@@ -92,6 +94,7 @@ class TestScoreSchemaEmpty:
 
 
 # ─── Dimension 1: Column Utilization ─────────────────────────────────────────
+
 
 class TestColumnUtilization:
     def test_all_columns_used(self):
@@ -122,6 +125,7 @@ class TestColumnUtilization:
 
 
 # ─── Dimension 2: Table Freshness ────────────────────────────────────────────
+
 
 class TestTableFreshness:
     def test_all_tables_queried(self):
@@ -155,6 +159,7 @@ class TestTableFreshness:
 
 # ─── Dimension 3: Documentation Coverage ─────────────────────────────────────
 
+
 class TestDocumentationCoverage:
     def test_no_catalog_gives_zero(self):
         cols = [_col("T", "c1"), _col("T", "c2")]
@@ -180,6 +185,7 @@ class TestDocumentationCoverage:
 
 
 # ─── Dimension 4: Compliance Readiness ───────────────────────────────────────
+
 
 class TestComplianceReadiness:
     def test_no_pii_gives_perfect_score(self):
@@ -212,6 +218,7 @@ class TestComplianceReadiness:
 
 # ─── Dimension 5: Schema Hygiene ─────────────────────────────────────────────
 
+
 class TestSchemaHygiene:
     def test_clean_schema_perfect_hygiene(self):
         cols = [_col("T", "user_id"), _col("T", "email"), _col("T", "created_at")]
@@ -236,14 +243,18 @@ class TestSchemaHygiene:
 
     def test_all_antipatterns_gives_low_hygiene(self):
         cols = [
-            _col("T", "tmp_col"), _col("T", "col_bak"), _col("T", "data_v2"),
-            _col("T", "field_copy"), _col("T", "test_flag"),
+            _col("T", "tmp_col"),
+            _col("T", "col_bak"),
+            _col("T", "data_v2"),
+            _col("T", "field_copy"),
+            _col("T", "test_flag"),
         ]
         result = score_schema("ANALYTICS", "DB", cols, [], [], None)
         assert result.schema_hygiene.score < 5.0
 
 
 # ─── Total score and grades ───────────────────────────────────────────────────
+
 
 class TestTotalScore:
     def test_perfect_schema_scores_100(self):
@@ -280,6 +291,7 @@ class TestTotalScore:
 
 # ─── score_all_schemas ────────────────────────────────────────────────────────
 
+
 class TestScoreAllSchemas:
     def test_groups_by_schema(self):
         cols = [
@@ -292,9 +304,7 @@ class TestScoreAllSchemas:
         assert "SCHEMA_B" in schema_names
 
     def test_sorted_worst_first(self):
-        cols = [
-            _col("T1", f"c{i}", schema="BAD") for i in range(10)
-        ] + [
+        cols = [_col("T1", f"c{i}", schema="BAD") for i in range(10)] + [
             _col("T2", f"c{i}", schema="GOOD") for i in range(10)
         ]
         dead = [_dead(_col("T1", f"c{i}", schema="BAD")) for i in range(10)]
@@ -308,6 +318,7 @@ class TestScoreAllSchemas:
 
 
 # ─── to_json and format ───────────────────────────────────────────────────────
+
 
 class TestOutput:
     def test_to_json_valid(self):

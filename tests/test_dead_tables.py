@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-
 from col_reaper.connectors.base import QueryRecord
 from col_reaper.dead_tables import DeadTable, find_dead_tables, format_dead_tables_terminal
 
 
 def _make_query(sql: str, ts: str = "2026-10-01T00:00:00") -> QueryRecord:
     from datetime import datetime
+
     return QueryRecord(query_text=sql, executed_at=datetime.fromisoformat(ts))
 
 
@@ -23,6 +23,7 @@ TABLES = [
 
 
 # ── Ghost tables (zero reads AND zero writes) ─────────────────────────────────
+
 
 def test_ghost_table_detected():
     queries = [_make_query("SELECT * FROM DB.ANALYTICS.ORDERS")]
@@ -42,9 +43,12 @@ def test_ghost_table_confidence_high():
 
 # ── Write-only tables ─────────────────────────────────────────────────────────
 
+
 def test_write_only_table_detected():
     queries = [
-        _make_query("INSERT INTO DB.ANALYTICS.WRITE_ONLY (col) SELECT col FROM DB.ANALYTICS.ORDERS"),
+        _make_query(
+            "INSERT INTO DB.ANALYTICS.WRITE_ONLY (col) SELECT col FROM DB.ANALYTICS.ORDERS"
+        ),
     ]
     dead = find_dead_tables(TABLES, queries)
     write_only = [t for t in dead if t.is_write_only]
@@ -54,7 +58,9 @@ def test_write_only_table_detected():
 
 def test_write_only_confidence_medium():
     queries = [
-        _make_query("INSERT INTO DB.ANALYTICS.WRITE_ONLY (col) SELECT col FROM DB.ANALYTICS.ORDERS"),
+        _make_query(
+            "INSERT INTO DB.ANALYTICS.WRITE_ONLY (col) SELECT col FROM DB.ANALYTICS.ORDERS"
+        ),
     ]
     dead = find_dead_tables(TABLES, queries)
     tbl = next((t for t in dead if t.is_write_only), None)
@@ -63,6 +69,7 @@ def test_write_only_confidence_medium():
 
 
 # ── Active tables not flagged ─────────────────────────────────────────────────
+
 
 def test_active_table_not_dead():
     # 5+ reads → not dead at any confidence level
@@ -73,6 +80,7 @@ def test_active_table_not_dead():
 
 
 # ── Rarely-read tables ────────────────────────────────────────────────────────
+
 
 def test_rarely_read_at_low_confidence():
     # 3 reads < threshold of 5
@@ -99,6 +107,7 @@ def test_rarely_read_excluded_at_medium_confidence():
 
 # ── Schema exclusion ──────────────────────────────────────────────────────────
 
+
 def test_exclude_schema():
     dead = find_dead_tables(TABLES, [], exclude_schemas=["STAGING"])
     names = [t.table_full_name for t in dead]
@@ -106,6 +115,7 @@ def test_exclude_schema():
 
 
 # ── Table exclusion ───────────────────────────────────────────────────────────
+
 
 def test_exclude_table():
     dead = find_dead_tables(TABLES, [], exclude_tables=["DEAD_TABLE"])
@@ -115,9 +125,12 @@ def test_exclude_table():
 
 # ── DeadTable dataclass ───────────────────────────────────────────────────────
 
+
 def test_dead_table_has_drop_statement():
     t = DeadTable(
-        database="DB", schema="ANALYTICS", table="OLD_T",
+        database="DB",
+        schema="ANALYTICS",
+        table="OLD_T",
         table_full_name="DB.ANALYTICS.OLD_T",
     )
     assert "DROP TABLE" in t.drop_statement
@@ -126,7 +139,9 @@ def test_dead_table_has_drop_statement():
 
 def test_dead_table_has_archive_statement():
     t = DeadTable(
-        database="DB", schema="ANALYTICS", table="OLD_T",
+        database="DB",
+        schema="ANALYTICS",
+        table="OLD_T",
         table_full_name="DB.ANALYTICS.OLD_T",
     )
     stmt = t.archive_statement
@@ -135,11 +150,11 @@ def test_dead_table_has_archive_statement():
 
 # ── CTAS detection ────────────────────────────────────────────────────────────
 
+
 def test_ctas_counted_as_write():
     queries = [
         _make_query(
-            "CREATE OR REPLACE TABLE DB.ANALYTICS.WRITE_ONLY AS "
-            "SELECT * FROM DB.ANALYTICS.ORDERS"
+            "CREATE OR REPLACE TABLE DB.ANALYTICS.WRITE_ONLY AS SELECT * FROM DB.ANALYTICS.ORDERS"
         ),
     ]
     dead = find_dead_tables(TABLES, queries)
@@ -150,6 +165,7 @@ def test_ctas_counted_as_write():
 
 
 # ── Empty input ───────────────────────────────────────────────────────────────
+
 
 def test_empty_tables_returns_empty():
     result = find_dead_tables([], [])
@@ -163,6 +179,7 @@ def test_empty_queries_all_tables_ghost():
 
 
 # ── format_dead_tables_terminal ───────────────────────────────────────────────
+
 
 def test_format_no_dead_tables():
     output = format_dead_tables_terminal([], 90)

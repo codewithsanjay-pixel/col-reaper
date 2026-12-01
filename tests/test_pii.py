@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-
 from col_reaper.pii import PIICategory, PIISignal, detect_pii, pii_emoji
 
-
 # ── High-confidence detections ────────────────────────────────────────────────
+
 
 def test_ssn_detected():
     sig = detect_pii("ssn")
@@ -77,6 +76,7 @@ def test_medical_record_detected():
 
 # ── Medium-confidence detections ──────────────────────────────────────────────
 
+
 def test_name_medium():
     # generic "last_name" matches the high-confidence personal name pattern
     sig = detect_pii("last_name")
@@ -135,6 +135,7 @@ def test_age_medium():
 
 # ── Low-confidence detections ─────────────────────────────────────────────────
 
+
 def test_customer_low():
     sig = detect_pii("customer_segment")
     assert sig.is_pii
@@ -154,6 +155,7 @@ def test_encrypted_pii_low():
 
 
 # ── Non-PII columns ───────────────────────────────────────────────────────────
+
 
 def test_created_at_not_pii():
     sig = detect_pii("created_at")
@@ -187,6 +189,7 @@ def test_legacy_flag_not_pii():
 
 # ── GDPR notes present ────────────────────────────────────────────────────────
 
+
 def test_gdpr_note_present_for_pii():
     sig = detect_pii("email")
     assert sig.gdpr_note
@@ -200,6 +203,7 @@ def test_gdpr_note_empty_for_non_pii():
 
 # ── PIISignal dataclass ────────────────────────────────────────────────────────
 
+
 def test_pii_signal_is_dataclass():
     sig = detect_pii("email")
     assert isinstance(sig, PIISignal)
@@ -211,6 +215,7 @@ def test_pii_signal_is_dataclass():
 
 
 # ── Emoji helper ──────────────────────────────────────────────────────────────
+
 
 def test_pii_emoji_high():
     sig = detect_pii("ssn")
@@ -241,6 +246,7 @@ def test_pii_emoji_none_for_non_pii():
 
 # ── Case-insensitive matching ─────────────────────────────────────────────────
 
+
 def test_uppercase_column_name():
     sig = detect_pii("EMAIL_ADDRESS")
     assert sig.is_pii
@@ -252,6 +258,7 @@ def test_mixed_case_ssn():
 
 
 # ── Partial / substring matching ──────────────────────────────────────────────
+
 
 def test_embedded_email():
     sig = detect_pii("user_email_verified")

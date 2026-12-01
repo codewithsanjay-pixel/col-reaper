@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from datetime import datetime
 
-
 from col_reaper.connectors.base import QueryRecord
 from col_reaper.lineage import (
     ColumnRef,
@@ -30,6 +29,7 @@ def _q(sql: str, ts: str = "2024-01-15T12:00:00") -> QueryRecord:
 
 
 # ─── LineageGraph unit tests ─────────────────────────────────────────────────
+
 
 class TestLineageGraph:
     def test_add_and_get_upstream(self):
@@ -137,11 +137,14 @@ class TestLineageGraph:
 
 # ─── extract_lineage_from_queries ────────────────────────────────────────────
 
+
 class TestExtractLineageFromQueries:
     def test_ctas_basic(self):
         """CTAS: CREATE TABLE new AS SELECT col FROM old"""
         queries = [
-            _q("CREATE TABLE analytics.orders_summary AS SELECT order_id, total FROM analytics.orders")
+            _q(
+                "CREATE TABLE analytics.orders_summary AS SELECT order_id, total FROM analytics.orders"
+            )
         ]
         g = extract_lineage_from_queries(queries)
         # Should have an edge from orders.order_id to orders_summary.order_id
@@ -232,6 +235,7 @@ class TestExtractLineageFromQueries:
 
 
 # ─── format_lineage_terminal ─────────────────────────────────────────────────
+
 
 class TestFormatLineageTerminal:
     def test_format_no_lineage(self):

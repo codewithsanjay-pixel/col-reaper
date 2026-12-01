@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from datetime import datetime
 
-
 from col_reaper.connectors.base import ColumnInfo, DeadColumn, QueryRecord
 from col_reaper.wide_tables import WideTableAnalysis, find_wide_tables, format_wide_tables_terminal
 
@@ -39,7 +38,9 @@ def _q(sql: str) -> QueryRecord:
     return QueryRecord(query_text=sql, executed_at=datetime.fromisoformat("2024-01-15T12:00:00"))
 
 
-def _make_wide_table(n_total: int, n_dead: int, table: str = "WIDE_T") -> tuple[list[ColumnInfo], list[DeadColumn]]:
+def _make_wide_table(
+    n_total: int, n_dead: int, table: str = "WIDE_T"
+) -> tuple[list[ColumnInfo], list[DeadColumn]]:
     """Create a wide table with n_total columns, n_dead of which are dead."""
     all_cols = [_col(table, f"col_{i:03d}") for i in range(n_total)]
     dead_cols = [_dead(all_cols[i]) for i in range(n_dead)]
@@ -48,11 +49,14 @@ def _make_wide_table(n_total: int, n_dead: int, table: str = "WIDE_T") -> tuple[
 
 # ─── Basic detection ─────────────────────────────────────────────────────────
 
+
 class TestFindWideTables:
     def test_critical_wide_table(self):
         """Table with 500 cols, 450 dead = 90% dead ratio = critical."""
         all_cols, dead_cols = _make_wide_table(500, 450)
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=50, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=50, min_dead_ratio=0.25
+        )
         assert len(results) == 1
         w = results[0]
         assert w.severity == "critical"
@@ -61,53 +65,66 @@ class TestFindWideTables:
     def test_high_severity(self):
         """60% dead = high."""
         all_cols, dead_cols = _make_wide_table(100, 65)  # 65% dead
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25
+        )
         assert len(results) == 1
         assert results[0].severity in ("high", "critical")
 
     def test_medium_severity(self):
         """40% dead = medium."""
         all_cols, dead_cols = _make_wide_table(100, 42)  # 42% dead
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25
+        )
         assert len(results) == 1
         assert results[0].severity in ("medium", "high")
 
     def test_low_severity(self):
         """25–40% dead = low."""
         all_cols, dead_cols = _make_wide_table(100, 28)  # 28% dead
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25
+        )
         assert len(results) == 1
         assert results[0].severity in ("low", "medium")
 
     def test_narrow_table_excluded(self):
         """Table with only 10 columns should not appear even if all dead."""
         all_cols, dead_cols = _make_wide_table(10, 9)
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25
+        )
         assert len(results) == 0
 
     def test_low_dead_ratio_excluded(self):
         """Table with 50 cols but only 5 dead = 10% = below threshold."""
         all_cols, dead_cols = _make_wide_table(50, 5)
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25
+        )
         assert len(results) == 0
 
     def test_exactly_at_threshold(self):
         """25% dead with 30+ total = should be included."""
         all_cols, dead_cols = _make_wide_table(40, 10)  # exactly 25%
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25
+        )
         assert len(results) == 1
 
     def test_multiple_tables_sorted_by_dead_ratio(self):
         """Results should be sorted worst (highest dead_ratio) first."""
-        all_cols = (
-            [_col("VERY_BAD", f"c{i}") for i in range(100)]
-            + [_col("BAD", f"c{i}") for i in range(50)]
-        )
+        all_cols = [_col("VERY_BAD", f"c{i}") for i in range(100)] + [
+            _col("BAD", f"c{i}") for i in range(50)
+        ]
         dead_cols = (
             [_dead(_col("VERY_BAD", f"c{i}")) for i in range(90)]  # 90% dead
-            + [_dead(_col("BAD", f"c{i}")) for i in range(20)]      # 40% dead
+            + [_dead(_col("BAD", f"c{i}")) for i in range(20)]  # 40% dead
         )
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25
+        )
         assert len(results) == 2
         assert results[0].table == "VERY_BAD"
         assert results[1].table == "BAD"
@@ -119,7 +136,9 @@ class TestFindWideTables:
 
     def test_column_counts_correct(self):
         all_cols, dead_cols = _make_wide_table(100, 60)
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25
+        )
         w = results[0]
         assert w.total_columns == 100
         assert w.dead_columns == 60
@@ -127,6 +146,7 @@ class TestFindWideTables:
 
 
 # ─── SELECT * and Time Travel risk ───────────────────────────────────────────
+
 
 class TestSelectStarDetection:
     def test_select_star_on_wide_table(self):
@@ -137,7 +157,9 @@ class TestSelectStarDetection:
             _q("SELECT * FROM WIDE_T LIMIT 100"),
             _q("SELECT * FROM WIDE_T WHERE id = 42"),
         ]
-        results = find_wide_tables(all_cols, dead_cols, queries, min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, queries, min_total_columns=30, min_dead_ratio=0.25
+        )
         assert len(results) == 1
         w = results[0]
         assert w.select_star_queries >= 1
@@ -147,12 +169,15 @@ class TestSelectStarDetection:
         queries = [
             _q("SELECT col_001, col_002 FROM WIDE_T"),
         ]
-        results = find_wide_tables(all_cols, dead_cols, queries, min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, queries, min_total_columns=30, min_dead_ratio=0.25
+        )
         w = results[0]
         assert not w.has_time_travel_risk
 
 
 # ─── WideTableAnalysis properties ────────────────────────────────────────────
+
 
 class TestWideTableAnalysisProperties:
     def _make_analysis(self, total: int, dead: int, star_queries: int = 0) -> WideTableAnalysis:
@@ -208,6 +233,7 @@ class TestWideTableAnalysisProperties:
 
 # ─── format_wide_tables_terminal ─────────────────────────────────────────────
 
+
 class TestFormatWideTables:
     def test_format_no_results(self):
         output = format_wide_tables_terminal([])
@@ -215,14 +241,18 @@ class TestFormatWideTables:
 
     def test_format_with_result(self):
         all_cols, dead_cols = _make_wide_table(200, 170)
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25
+        )
         output = format_wide_tables_terminal(results)
         assert "WIDE_T" in output
         assert "200" in output or "170" in output
 
     def test_format_shows_severity(self):
         all_cols, dead_cols = _make_wide_table(100, 90)  # critical
-        results = find_wide_tables(all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25)
+        results = find_wide_tables(
+            all_cols, dead_cols, [], min_total_columns=30, min_dead_ratio=0.25
+        )
         output = format_wide_tables_terminal(results)
         assert "CRITICAL" in output.upper()
 

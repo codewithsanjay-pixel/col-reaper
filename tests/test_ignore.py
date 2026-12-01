@@ -2,15 +2,10 @@
 
 from __future__ import annotations
 
-import os
-import tempfile
-
-import pytest
-
 from col_reaper.ignore import load_ignore_file, matches_ignore
 
-
 # ── load_ignore_file ──────────────────────────────────────────────────────────
+
 
 def test_load_nonexistent_returns_empty():
     result = load_ignore_file("/tmp/this_file_does_not_exist_col_reaper.ignore")
@@ -75,6 +70,7 @@ def test_load_no_path_returns_empty_or_discovers(tmp_path, monkeypatch):
 
 
 # ── matches_ignore ────────────────────────────────────────────────────────────
+
 
 def test_full_key_match():
     entries = {"analytics.orders.legacy_col"}
