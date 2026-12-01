@@ -1,167 +1,214 @@
 # ⚰ col-reaper
 
-**Find dead columns in your data warehouse — before they cost you money.**
+**Find dead columns in your data warehouse. Drop what nobody uses.**
 
-[![PyPI version](https://badge.fury.io/py/col-reaper.svg)](https://badge.fury.io/py/col-reaper)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
+[![CI](https://github.com/codewithsanjay-pixel/col-reaper/actions/workflows/ci.yml/badge.svg)](https://github.com/codewithsanjay-pixel/col-reaper/actions)
+[![PyPI](https://img.shields.io/pypi/v/col-reaper.svg)](https://pypi.org/project/col-reaper/)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://python.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
----
+col-reaper scans your Snowflake or BigQuery query history and finds columns that
+nobody has queried recently. It outputs a report and a ready-to-run SQL migration
+script so your team can safely clean up the schema.
 
-Dead columns are schema columns that **nobody has queried in weeks or months**.
-They bloat your schema, slow down `SELECT *` queries, confuse new engineers, and in
-columnar warehouses like Snowflake and BigQuery they silently add to your scan costs.
-
-`col-reaper` connects to your warehouse, reads the last N days of query history,
-and tells you exactly which columns are dead — with a ready-to-run SQL script to drop them.
-
-```
-$ col-reaper scan --warehouse snowflake --days 90
-
-🔌  Connecting to snowflake…
-✓   Connected.
-📋  Fetching schema columns…
-✓   Found 1,842 columns.
-🔍  Fetching query history (last 90 days)…
-✓   Loaded 24,301 queries.
-⚰   Analyzing dead columns…
-✓   Analysis complete. 47 dead column(s) found out of 1,842 total.
-
-╭──────────┬──────────────────────┬──────────────────────────┬─────────┬────────────┬────────────╮
-│ Schema   │ Table                │ Column                   │ Type    │ Last Seen  │ Confidence │
-├──────────┼──────────────────────┼──────────────────────────┼─────────┼────────────┼────────────┤
-│ PUBLIC   │ orders               │ legacy_promo_code        │ VARCHAR │ 2026-07-14 │    high    │
-│ PUBLIC   │ orders               │ old_tracking_id          │ VARCHAR │ never      │    high    │
-│ PUBLIC   │ users                │ deprecated_partner_id    │ NUMBER  │ 2026-05-02 │    high    │
-│ STAGING  │ raw_events           │ _fivetran_deleted        │ BOOLEAN │ never      │    high    │
-│ ...      │ ...                  │ ...                      │ ...     │ ...        │    ...     │
-╰──────────┴──────────────────────┴──────────────────────────┴─────────┴────────────┴────────────╯
-
-Run with --format sql to generate DROP COLUMN statements.
-```
+**Zero data leaves your warehouse.** col-reaper is strictly read-only and only
+reads column metadata and query text — never your actual data.
 
 ---
 
 ## Why col-reaper?
 
-| Problem | col-reaper solution |
-|---------|-------------------|
-| "Which columns can I safely drop?" | Scans real query history — not guesswork |
-| "I need a migration script" | `--format sql` outputs ready-to-run `ALTER TABLE` statements |
-| "I want to add this to CI" | `--fail-on-found` exits with code 1 if dead columns are found |
-| "I want to share this with my team" | `--format markdown` for Slack/GitHub, `--format json` for automation |
+Over time, data warehouses accumulate **ghost columns** — columns created for a
+one-off analysis, a deprecated feature, or a migration that never finished. These
+columns:
+
+- **Cost money** — cloud warehouses charge for storage and scan bytes
+- **Slow down queries** — wider tables = more bytes scanned per full scan
+- **Confuse analysts** — "is `referral_source_v1` or `referral_source_v2` correct?"
+- **Hide in plain sight** — no warehouse has a built-in "who uses this column?" view
+
+col-reaper fills that gap.
+
+---
+
+## Try it in 30 seconds (no credentials needed)
+
+```bash
+pip install col-reaper
+
+# Run the demo — synthetic e-commerce data, no warehouse required
+col-reaper demo
+
+# See it as HTML
+col-reaper demo --format html --output demo.html && open demo.html
+
+# See the migration SQL
+col-reaper demo --format sql
+```
 
 ---
 
 ## Installation
 
 ```bash
-# Snowflake users
-pip install col-reaper[snowflake]
+# Base install (demo mode + all analysis, no warehouse drivers)
+pip install col-reaper
 
-# BigQuery users
-pip install col-reaper[bigquery]
+# With Snowflake support
+pip install "col-reaper[snowflake]"
 
-# Both
-pip install col-reaper[all]
+# With BigQuery support
+pip install "col-reaper[bigquery]"
+
+# Everything
+pip install "col-reaper[all]"
 ```
 
 ---
 
-## Quick Start
+## Quick start
 
 ### Snowflake
 
 ```bash
 export SNOWFLAKE_ACCOUNT=xy12345.us-east-1
-export SNOWFLAKE_USER=myuser
-export SNOWFLAKE_PASSWORD=mypassword
+export SNOWFLAKE_USER=col_reaper_svc
+export SNOWFLAKE_PASSWORD=...
 export SNOWFLAKE_DATABASE=ANALYTICS
 export SNOWFLAKE_WAREHOUSE=COMPUTE_WH
 
+# Scan — terminal report
 col-reaper scan --warehouse snowflake --days 90
+
+# Scan with dry-run (review before committing to drops)
+col-reaper scan --warehouse snowflake --days 90 --dry-run --format sql
+
+# Generate migration SQL
+col-reaper scan --warehouse snowflake --days 90 --format sql --output cleanup.sql
+
+# Shareable HTML report
+col-reaper scan --warehouse snowflake --days 90 --format html --output report.html
 ```
 
 ### BigQuery
 
 ```bash
 export GOOGLE_CLOUD_PROJECT=my-gcp-project
-# Uses Application Default Credentials (gcloud auth application-default login)
-# or set GOOGLE_APPLICATION_CREDENTIALS to your service account key file
+export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
 
 col-reaper scan --warehouse bigquery --days 90
 ```
 
 ---
 
-## Output Formats
+## Output formats
 
-```bash
-# Pretty terminal table (default)
-col-reaper scan --warehouse snowflake
+### `terminal` (default) — rich colour table
 
-# JSON — for automation and dashboards
-col-reaper scan --warehouse snowflake --format json
+```
+⚰  col-reaper  |  ANALYTICS  |  lookback: 90d  |  found: 7 dead columns
 
-# Markdown — paste into Slack or a GitHub PR
-col-reaper scan --warehouse snowflake --format markdown
-
-# SQL — ready to run in your warehouse
-col-reaper scan --warehouse snowflake --format sql --output cleanup.sql
+╭──────────┬────────────────┬─────────────────────┬─────────┬────────────┬────────────╮
+│ Schema   │ Table          │ Column              │ Type    │  Last Seen │ Confidence │
+├──────────┼────────────────┼─────────────────────┼─────────┼────────────┼────────────┤
+│ PUBLIC   │ USERS          │ referral_source      │ VARCHAR │ never      │    high    │
+│ PUBLIC   │ USERS          │ legacy_user_flag     │ BOOLEAN │ never      │    high    │
+│ PUBLIC   │ ORDERS         │ shipping_v1_address  │ VARCHAR │ never      │    high    │
+╰──────────┴────────────────┴─────────────────────┴─────────┴────────────┴────────────╯
 ```
 
-**Example SQL output (`--format sql`):**
+### `sql` — ready-to-run migration script
+
 ```sql
--- col-reaper generated cleanup
--- Warehouse : snowflake
--- Generated : 2026-11-30 21:00 UTC
+-- col-reaper migration script
+-- Warehouse : ANALYTICS (snowflake)
+-- Generated : 2026-11-01 09:30 UTC
 -- Lookback  : 90 days
--- Columns   : 47
---
--- REVIEW CAREFULLY before running. These columns had zero
--- SELECT references in the last 90 days.
+-- REVIEW CAREFULLY before running.
 
--- Table: ANALYTICS.PUBLIC.orders  (last seen: never (in window))
-ALTER TABLE ANALYTICS.PUBLIC.orders DROP COLUMN legacy_promo_code;
-ALTER TABLE ANALYTICS.PUBLIC.orders DROP COLUMN old_tracking_id;
+-- Table: ANALYTICS.PUBLIC.USERS
+ALTER TABLE ANALYTICS.PUBLIC.USERS DROP COLUMN referral_source;
+ALTER TABLE ANALYTICS.PUBLIC.USERS DROP COLUMN legacy_user_flag;
 
--- Table: ANALYTICS.PUBLIC.users  (last seen: 2026-05-02)
-ALTER TABLE ANALYTICS.PUBLIC.users DROP COLUMN deprecated_partner_id;
+-- Table: ANALYTICS.PUBLIC.ORDERS
+ALTER TABLE ANALYTICS.PUBLIC.ORDERS DROP COLUMN shipping_v1_address;
+```
+
+### `sql` with `--dry-run` — deprecation comments (safe review mode)
+
+```sql
+-- col-reaper DRY RUN — deprecation comments only
+-- Step 1: Paste these comments into your migration tool to mark columns.
+-- Step 2: Monitor for 30 days. If no complaints, re-run without --dry-run.
+
+-- Table: ANALYTICS.PUBLIC.USERS
+-- [DEPRECATED 2026-11-01] ANALYTICS.PUBLIC.USERS.referral_source — not queried in 90 days (confidence: high). Review before dropping.
+-- [DEPRECATED 2026-11-01] ANALYTICS.PUBLIC.USERS.legacy_user_flag — not queried in 90 days (confidence: high). Review before dropping.
+```
+
+### `json` — machine-readable
+
+```json
+{
+  "meta": {
+    "generated_at": "2026-11-01T09:30:00+00:00",
+    "warehouse": "snowflake",
+    "lookback_days": 90,
+    "dead_column_count": 7,
+    "dry_run": false
+  },
+  "dead_columns": [
+    {
+      "database": "ANALYTICS",
+      "schema": "PUBLIC",
+      "table": "USERS",
+      "column": "referral_source",
+      "data_type": "VARCHAR",
+      "last_seen": null,
+      "days_since_last_use": null,
+      "confidence": "high",
+      "drop_statement": "ALTER TABLE ANALYTICS.PUBLIC.USERS DROP COLUMN referral_source;"
+    }
+  ]
+}
+```
+
+### `html` — shareable report with filtering and sorting
+
+```bash
+col-reaper scan --warehouse snowflake --format html --output report.html
+# Open report.html in any browser — no server needed, fully self-contained
+```
+
+The HTML report includes:
+- Summary stats (dead count, confidence breakdown)
+- Filterable, sortable table
+- One-click copy of the DROP statement per column
+- Dark theme, works offline
+
+### `markdown` — paste into GitHub / Slack / Notion
+
+```bash
+col-reaper scan --warehouse snowflake --format markdown
 ```
 
 ---
 
-## CI/CD Integration
+## Dry-run mode
 
-Fail your pipeline if dead columns are found:
+**Always run with `--dry-run` first.**
 
-```yaml
-# .github/workflows/col-reaper.yml
-name: Dead Column Check
+Dry-run mode outputs review comments instead of DROP statements. Use it to:
+1. Share the list with your team for review
+2. Watch for complaints for 30 days (BI tools, notebooks, apps)
+3. Only then run the real migration
 
-on:
-  schedule:
-    - cron: '0 9 * * 1'  # Every Monday at 9am
-  workflow_dispatch:
+```bash
+# Step 1: Review
+col-reaper scan --warehouse snowflake --days 90 --dry-run --format sql --output review.sql
 
-jobs:
-  scan:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Install col-reaper
-        run: pip install col-reaper[snowflake]
-
-      - name: Scan for dead columns
-        env:
-          SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
-          SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
-          SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
-          SNOWFLAKE_DATABASE: ANALYTICS
-          SNOWFLAKE_WAREHOUSE: COMPUTE_WH
-        run: |
-          col-reaper scan --warehouse snowflake --days 90 \
-            --format markdown --output dead-columns.md
-          cat dead-columns.md >> $GITHUB_STEP_SUMMARY
+# Step 2 (after 30+ days): Actually drop
+col-reaper scan --warehouse snowflake --days 90 --format sql --output cleanup.sql
 ```
 
 ---
@@ -173,81 +220,126 @@ jobs:
 col-reaper scan --warehouse snowflake --exclude-schema STAGING --exclude-schema RAW
 
 # Skip specific tables
-col-reaper scan --warehouse snowflake --exclude-table temp_cache --exclude-table _fivetran_log
+col-reaper scan --warehouse snowflake --exclude-table TEMP_MIGRATION
 
-# Skip columns matching a pattern (substring match)
-col-reaper scan --warehouse snowflake --exclude-column _fivetran --exclude-column legacy_
+# Skip columns matching a pattern (substring, case-insensitive)
+col-reaper scan --warehouse snowflake --exclude-column _deprecated --exclude-column legacy_
 
 # Combine filters
 col-reaper scan --warehouse snowflake \
   --exclude-schema STAGING \
-  --exclude-column _fivetran \
-  --days 60 \
-  --format sql \
-  --output cleanup.sql
+  --exclude-column _v1 \
+  --days 60
 ```
 
 ---
 
-## How It Works
+## CI/CD integration
 
-1. **Fetch schema** — queries `INFORMATION_SCHEMA.COLUMNS` to get every column in scope.
-2. **Fetch query history** — reads `ACCOUNT_USAGE.QUERY_HISTORY` (Snowflake) or `INFORMATION_SCHEMA.JOBS_BY_PROJECT` (BigQuery) to get recent SELECT queries.
-3. **Parse SQL** — uses [sqlglot](https://github.com/tobymao/sqlglot) to extract every column reference from every query.
-4. **Set difference** — any column not found in any query reference = dead column.
-5. **Report** — formats results for your chosen output.
+Add col-reaper to your CI pipeline to enforce a maximum number of dead columns:
 
-### Confidence scores
+```yaml
+# .github/workflows/warehouse-hygiene.yml
+name: Warehouse hygiene check
+on:
+  schedule:
+    - cron: '0 9 * * 1'   # every Monday at 9am UTC
+  workflow_dispatch:
 
-| Score | Meaning |
-|-------|---------|
-| `high` | Long, specific column name — very unlikely to be a false positive |
-| `medium` | Short name (≤3 chars) — worth double-checking |
-| `low` | Very common name (`id`, `name`, `created_at`) — may be referenced via `SELECT *` or dynamic SQL |
+jobs:
+  col-reaper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install col-reaper
+        run: pip install "col-reaper[snowflake]"
+
+      - name: Scan for dead columns
+        env:
+          SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+          SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
+          SNOWFLAKE_DATABASE: ANALYTICS
+          SNOWFLAKE_WAREHOUSE: COMPUTE_WH
+        run: |
+          col-reaper scan \
+            --warehouse snowflake \
+            --days 90 \
+            --exclude-schema STAGING \
+            --format markdown \
+            --output dead-columns.md
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: dead-columns-report
+          path: dead-columns.md
+
+      # Optional: fail the build if dead columns are found
+      # - name: Fail if dead columns exist
+      #   run: col-reaper scan --warehouse snowflake --days 90 --fail-on-found
+```
 
 ---
 
-## Supported Warehouses
+## How it works
 
-| Warehouse | Status |
-|-----------|--------|
-| Snowflake | ✅ Supported |
-| BigQuery | ✅ Supported |
-| Redshift | 🔜 Coming in v0.2 |
-| Databricks | 🔜 Coming in v0.2 |
-| DuckDB | 🔜 Coming in v0.2 |
+1. **Fetch schema** — col-reaper reads `INFORMATION_SCHEMA.COLUMNS` to get every column in scope (read-only, metadata only).
+
+2. **Fetch query history** — it reads recent SELECT queries from:
+   - Snowflake: `SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY` (365-day history, requires IMPORTED PRIVILEGES on SNOWFLAKE DB) — falls back to `INFORMATION_SCHEMA.QUERY_HISTORY` (7-day history, no special grants needed)
+   - BigQuery: `region-us.INFORMATION_SCHEMA.JOBS_BY_PROJECT`
+
+3. **Parse SQL** — each query's text is parsed with [sqlglot](https://github.com/tobymao/sqlglot) to extract every column reference. A regex fallback handles edge cases.
+
+4. **Dead = not referenced** — a column is "dead" if it appears in zero parsed queries. A confidence score (high/medium/low) accounts for ambiguous short names.
+
+5. **Report** — results are rendered in your chosen format with optional DROP statements.
 
 ---
 
-## Permissions Required
+## Confidence scores
 
-### Snowflake
-- `USAGE` on the database and schema
-- `REFERENCES` on tables (to read INFORMATION_SCHEMA)
-- `IMPORTED PRIVILEGES` on the `SNOWFLAKE` database (for ACCOUNT_USAGE.QUERY_HISTORY)
-  - Falls back to INFORMATION_SCHEMA.QUERY_HISTORY (last 7 days only) if unavailable
+| Score | Meaning | Example column names |
+|-------|---------|----------------------|
+| **high** | Specific name, low false-positive risk | `shipping_v1_address`, `fb_pixel_id_deprecated` |
+| **medium** | Short name (≤ 3 chars), slightly ambiguous | `qty`, `sku`, `ref` |
+| **low** | Very common name — might match unrelated queries | `id`, `name`, `created_at` |
 
-### BigQuery
-- `bigquery.tables.list` on the project
-- `bigquery.jobs.list` on the project (for query history)
+**Recommendation:** review "low" confidence columns manually before dropping.
+
+---
+
+## Security
+
+col-reaper is **strictly read-only**. It never writes anything to your warehouse.
+
+See [SECURITY.md](SECURITY.md) for:
+- Exact minimum-permission SQL scripts for Snowflake and BigQuery
+- Network traffic audit instructions
+- Complete list of what col-reaper reads and what it never reads
+
+---
+
+## Supported warehouses
+
+| Warehouse | Status | Query history source | History depth |
+|-----------|--------|---------------------|---------------|
+| Snowflake | ✅ Stable | `ACCOUNT_USAGE.QUERY_HISTORY` (or `INFORMATION_SCHEMA` fallback) | 365 days (7 fallback) |
+| BigQuery | ✅ Stable | `INFORMATION_SCHEMA.JOBS_BY_PROJECT` | 180 days |
+| Redshift | 🔜 Planned | `STL_QUERY` | 7 days |
+| Databricks | 🔜 Planned | `system.access.audit` | 365 days |
+| DuckDB | 🔜 Planned | — | — |
 
 ---
 
 ## Contributing
 
-Contributions are welcome! This is an open source project under the MIT license.
-
-```bash
-git clone https://github.com/codewithsanjay-pixel/col-reaper
-cd col-reaper
-pip install -e ".[dev]"
-pytest
-```
-
-Please open an issue before submitting a large PR so we can discuss the approach.
+See [CONTRIBUTING.md](CONTRIBUTING.md) — it includes a step-by-step guide for adding a new warehouse connector.
 
 ---
 
 ## License
 
-MIT © [Sanjay Kandimalla](https://github.com/codewithsanjay-pixel)
+MIT © 2026 Sanjay Kandimalla
