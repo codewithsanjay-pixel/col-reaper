@@ -14,10 +14,10 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
-
 # ---------------------------------------------------------------------------
 # Data collection
 # ---------------------------------------------------------------------------
+
 
 def _grade_emoji(grade: str) -> str:
     return {
@@ -186,6 +186,7 @@ def build_digest(
 # ---------------------------------------------------------------------------
 # Sending
 # ---------------------------------------------------------------------------
+
 
 def send_to_slack(payload: dict, webhook_url: str, timeout: int = 10) -> None:
     """POST the Block Kit payload to the Slack incoming webhook URL."""
