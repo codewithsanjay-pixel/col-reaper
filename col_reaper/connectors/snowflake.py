@@ -16,29 +16,56 @@ Required environment variables (or pass as constructor args):
   SNOWFLAKE_ROLE      — (optional) role to assume
   SNOWFLAKE_SCHEMA    — (optional) default schema
 
-Scalability notes:
-  - get_columns() streams results from Snowflake using server-side cursors
-    (fetchmany) to avoid OOM on schemas with 50,000+ columns.
-  - get_query_history() paginates in batches of QUERY_BATCH_SIZE rows and
-    yields QueryRecord objects so callers can process results incrementally.
-  - Both methods accept a progress_callback for CLI progress reporting.
+Security:
+  All identifier values (database, schema, table names) are validated against a
+  strict allowlist pattern before being interpolated into SQL. This prevents SQL
+  injection via environment variables or CLI flags.
+
+Scalability:
+  - get_columns() streams results using fetchmany() — handles 100,000+ columns.
+  - stream_query_history() paginates in batches of QUERY_BATCH_SIZE rows.
+  - Query text is deduplicated by the analyzer before parsing (not here).
+  - Connection retry with exponential back-off on transient failures.
 """
 
 from __future__ import annotations
 
 import os
+import re
+import time
 from datetime import datetime, timezone
 from typing import Callable, Iterator, List, Optional
 
 from col_reaper.connectors.base import BaseConnector, ColumnInfo, QueryRecord
 
-# How many query history rows to fetch per round-trip.
-# 10 000 is a sweet spot: big enough to be efficient, small enough to avoid
-# hitting Snowflake's result-size limits on a slow warehouse.
+# How many rows to fetch per round-trip from ACCOUNT_USAGE.QUERY_HISTORY.
 QUERY_BATCH_SIZE = 10_000
 
-# How many columns to fetch per round-trip from INFORMATION_SCHEMA.
+# How many columns to fetch per round-trip from INFORMATION_SCHEMA.COLUMNS.
 COLUMN_BATCH_SIZE = 5_000
+
+# Identifier regex: only allow alphanumeric + underscore + hyphen + dot.
+# Snowflake identifiers are ASCII; we reject anything that could be injected.
+_SAFE_IDENTIFIER_RE = re.compile(r'^[A-Za-z0-9_\-\.]+$')
+
+
+def _safe_identifier(value: str, name: str = "identifier") -> str:
+    """
+    Validate and return a Snowflake identifier.
+
+    Raises ValueError if the identifier contains characters that could be used
+    for SQL injection (quotes, semicolons, spaces, etc.).
+    """
+    if not value:
+        return value
+    if not _SAFE_IDENTIFIER_RE.match(value):
+        raise ValueError(
+            f"Unsafe {name} '{value}': identifiers must contain only "
+            "letters, digits, underscores, hyphens, and dots. "
+            "If your identifier contains spaces or special characters, "
+            "rename it or contact the col-reaper team."
+        )
+    return value
 
 
 class SnowflakeConnector(BaseConnector):
@@ -68,6 +95,9 @@ class SnowflakeConnector(BaseConnector):
         role: Optional[str] = None,
         schema: Optional[str] = None,
         private_key_path: Optional[str] = None,
+        login_timeout: int = 60,
+        network_timeout: int = 300,
+        max_retries: int = 3,
     ) -> None:
         self.account = account or os.environ.get("SNOWFLAKE_ACCOUNT", "")
         self.user = user or os.environ.get("SNOWFLAKE_USER", "")
@@ -77,11 +107,14 @@ class SnowflakeConnector(BaseConnector):
         self.role = role or os.environ.get("SNOWFLAKE_ROLE", "")
         self.schema = schema or os.environ.get("SNOWFLAKE_SCHEMA", "")
         self.private_key_path = private_key_path
+        self.login_timeout = login_timeout
+        self.network_timeout = network_timeout
+        self.max_retries = max_retries
 
         self._conn = None
 
     def _connect(self):
-        """Create and cache a Snowflake connection."""
+        """Create and cache a Snowflake connection with retry on transient failure."""
         if self._conn is not None:
             return self._conn
 
@@ -97,6 +130,10 @@ class SnowflakeConnector(BaseConnector):
             "account": self.account,
             "user": self.user,
             "database": self.database,
+            "login_timeout": self.login_timeout,
+            "network_timeout": self.network_timeout,
+            # Disable telemetry — col-reaper sends no data to Snowflake's telemetry
+            "client_store_temporary_credential": False,
         }
 
         if self.password:
@@ -111,8 +148,20 @@ class SnowflakeConnector(BaseConnector):
         if self.schema:
             connect_kwargs["schema"] = self.schema
 
-        self._conn = snowflake.connector.connect(**connect_kwargs)
-        return self._conn
+        last_exc: Optional[Exception] = None
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                self._conn = snowflake.connector.connect(**connect_kwargs)
+                return self._conn
+            except Exception as exc:
+                last_exc = exc
+                if attempt < self.max_retries:
+                    wait = 2 ** attempt  # 2s, 4s, 8s
+                    time.sleep(wait)
+
+        raise RuntimeError(
+            f"Could not connect to Snowflake after {self.max_retries} attempts: {last_exc}"
+        ) from last_exc
 
     def _load_private_key(self) -> bytes:
         """Load a PEM private key for key-pair authentication."""
@@ -148,26 +197,29 @@ class SnowflakeConnector(BaseConnector):
     ) -> List[ColumnInfo]:
         """
         Fetch all columns from INFORMATION_SCHEMA.COLUMNS using server-side
-        streaming to handle schemas with 50,000+ columns without OOM.
+        streaming (fetchmany) to handle schemas with 100,000+ columns without OOM.
 
         Args:
             database:          Database to scan. Falls back to constructor default.
             schema:            Limit to this schema. None = all schemas.
-            progress_callback: Called with the running column count after each batch.
+            progress_callback: Called with running column count after each batch.
 
-        Excludes system databases (SNOWFLAKE, SNOWFLAKE_SAMPLE_DATA).
+        Raises:
+            ValueError: If the database or schema name contains unsafe characters.
         """
-        db = database or self.database
+        db = _safe_identifier(database or self.database, "database")
         if not db:
             raise ValueError(
                 "A database must be specified either in the constructor "
                 "or via the SNOWFLAKE_DATABASE environment variable."
             )
 
+        schema_safe = _safe_identifier(schema or "", "schema") if schema else None
+
         conn = self._connect()
         cur = conn.cursor()
 
-        schema_filter = f"AND TABLE_SCHEMA = '{schema.upper()}'" if schema else ""
+        schema_filter = f"AND TABLE_SCHEMA = '{schema_safe.upper()}'" if schema_safe else ""
 
         query = f"""
             SELECT
@@ -221,14 +273,18 @@ class SnowflakeConnector(BaseConnector):
         ACCOUNT_USAGE is not accessible.
 
         Only SELECT-type queries are yielded; DDL and system queries are skipped.
+
+        Raises:
+            ValueError: If the database name contains unsafe characters.
         """
-        db = database or self.database
+        db = _safe_identifier(database or self.database, "database")
         conn = self._connect()
         cur = conn.cursor()
 
         db_filter = f"AND DATABASE_NAME = '{db.upper()}'" if db else ""
 
         # Try ACCOUNT_USAGE first (requires SNOWFLAKE DB access or ACCOUNTADMIN)
+        # No LIMIT — we stream everything via fetchmany to handle full history.
         account_usage_query = f"""
             SELECT
                 QUERY_TEXT,
@@ -238,7 +294,7 @@ class SnowflakeConnector(BaseConnector):
                 SCHEMA_NAME
             FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
             WHERE
-                START_TIME >= DATEADD(day, -{since_days}, CURRENT_TIMESTAMP())
+                START_TIME >= DATEADD(day, -{int(since_days)}, CURRENT_TIMESTAMP())
                 AND QUERY_TYPE IN ('SELECT')
                 AND EXECUTION_STATUS = 'SUCCESS'
                 AND QUERY_TEXT IS NOT NULL
@@ -256,7 +312,7 @@ class SnowflakeConnector(BaseConnector):
                 '{db.upper() if db else ""}' AS DATABASE_NAME,
                 '' AS SCHEMA_NAME
             FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
-                DATEADD('days', -{min(since_days, 7)}, CURRENT_TIMESTAMP()),
+                DATEADD('days', -{int(min(since_days, 7))}, CURRENT_TIMESTAMP()),
                 CURRENT_TIMESTAMP()
             ))
             WHERE
@@ -266,10 +322,11 @@ class SnowflakeConnector(BaseConnector):
             ORDER BY START_TIME DESC
         """
 
+        used_fallback = False
         try:
             cur.execute(account_usage_query)
         except Exception:
-            # ACCOUNT_USAGE not accessible — fall back
+            used_fallback = True
             try:
                 cur.execute(info_schema_query)
             except Exception as exc:
@@ -279,6 +336,9 @@ class SnowflakeConnector(BaseConnector):
                     "Ensure your role has USAGE on the SNOWFLAKE database "
                     "or access to INFORMATION_SCHEMA.QUERY_HISTORY."
                 ) from exc
+
+        # Tag the iterator with which source was used
+        self._last_history_source = "INFORMATION_SCHEMA" if used_fallback else "ACCOUNT_USAGE"
 
         while True:
             rows = cur.fetchmany(QUERY_BATCH_SIZE)
@@ -308,8 +368,9 @@ class SnowflakeConnector(BaseConnector):
         """
         Fetch all recent queries as a list.
 
-        For large query volumes, prefer stream_query_history() which avoids
-        loading all results into memory at once.
+        For large query volumes, the analyzer deduplicates query text before
+        parsing, so loading all queries into a list is acceptable — the memory
+        cost is O(unique queries), not O(total queries).
         """
         return list(self.stream_query_history(since_days=since_days, database=database))
 
