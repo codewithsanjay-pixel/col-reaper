@@ -125,7 +125,7 @@ class TestDbtManifestLoad:
         assert len(m.get_models()) == 1
 
     def test_invalid_json_raises(self):
-        with pytest.raises(Exception):
+        with pytest.raises((ValueError, KeyError, TypeError)):
             DbtManifest.load_from_string("not valid json {{{")
 
     def test_load_from_file(self, tmp_path):
