@@ -2,7 +2,6 @@
 
 from col_reaper.slack_digest import build_digest, format_digest_terminal
 
-
 SAMPLE_DEAD_COLUMNS = [
     {"schema": "PUBLIC", "table": "ORDERS", "column": "referral_source", "confidence": "high"},
     {"schema": "PUBLIC", "table": "ORDERS", "column": "legacy_flag", "confidence": "high"},
@@ -67,7 +66,8 @@ def test_build_digest_no_score():
     assert "blocks" in payload
     # Should still build without a score
     text_blocks = [
-        b for b in payload["blocks"]
+        b
+        for b in payload["blocks"]
         if b.get("type") == "section" and "Score not available" in b.get("text", {}).get("text", "")
     ]
     assert len(text_blocks) == 1
@@ -103,7 +103,8 @@ def test_build_digest_trend_negative():
         previous_score=80,  # score went down from 80 to 72
     )
     score_block = [
-        b for b in payload["blocks"]
+        b
+        for b in payload["blocks"]
         if b.get("type") == "section" and "Data Debt Score" in b.get("text", {}).get("text", "")
     ]
     assert len(score_block) == 1
